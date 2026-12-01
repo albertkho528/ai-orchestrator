@@ -1,0 +1,45 @@
+{
+  "task_id": "microecon-cobb-douglas-gen-v1",
+  "title": "Intermediate Microeconomics: Cobb-Douglas Consumer Optimization Generator",
+  "domain": "academic_question_bank",
+  "objective": "Create a deterministic Python module that generates randomized, mathematically verified Cobb-Douglas utility maximization questions with exact optimal bundles, mistake classification, and targeted feedback.",
+  "output_format": "python_module",
+  "output_filename": "cobb_douglas_generator.py",
+  "instructions": "Write a self-contained Python 3.11+ module (standard library only) defining:\\n1. `generate_question(seed: int, difficulty: str = 'standard') -> dict` returning keys: `seed`, `difficulty`, `prompt`, `parameters` (`alpha`, `beta`, `px`, `py`, `income`), `solution` (`x_star`, `y_star`, `max_utility`), and `explanation`.\\n2. Ensure alpha > 0, beta > 0, alpha + beta == 1.0 (within 1e-9), px > 0, py > 0, income > 0, and exact Marshallian demand: x_star = (alpha / (alpha + beta)) * (income / px), y_star = (beta / (alpha + beta)) * (income / py).\\n3. Define `grade_submission(question: dict, student_x: float, student_y: float, tol: float = 1e-2) -> dict` returning keys: `correct` (bool), `mistake_type` (one of `'none'`, `'budget_violation'`, `'swapped_weights'`, `'wrong_ratio'`, `'other'`), `feedback` (str), and `next_seed` (int, deterministic new variation when incorrect).",
+  "constraints": [
+    "Use only the Python standard library (no numpy or sympy required).",
+    "Do not perform network calls, file I/O, or eval/exec.",
+    "All generated parameters must satisfy budget exhaustion: px * x_star + py * y_star == income within 1e-6."
+  ],
+  "acceptance_criteria": [
+    "Module parses cleanly as Python 3.11+ with no external imports.",
+    "generate_question(seed) is deterministic for identical seeds and produces distinct valid problems across 20 seeds.",
+    "Marshallian demand formulas hold to within 1e-6 and MRS == px/py at (x_star, y_star).",
+    "grade_submission correctly identifies exact answers, budget violations, and swapped alpha/beta exponent mistakes, and returns a fresh variation seed on wrong answers."
+  ],
+  "verifiers": [
+    {
+      "kind": "regex_absent",
+      "name": "no_unsafe_eval_or_network",
+      "params": {
+        "pattern": "\\b(eval|exec|urllib|requests|subprocess)\\b"
+      }
+    },
+    {
+      "kind": "python_script",
+      "name": "deterministic_microecon_math_suite",
+      "params": {
+        "script": "verify_generator.py",
+        "timeout_seconds": 15
+      }
+    }
+  ],
+  "budget": {
+    "max_retries": 2,
+    "max_cost_usd": 0.0,
+    "require_approval_above_usd": 0.05,
+    "max_human_minutes": 20.0
+  },
+  "default_worker": "manual_gui:deepseek-free",
+  "escalation_worker": "manual_gui:gemini-4-neon"
+}

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-orchestrator"
+version = "0.1.0"
+description = "Verification-first thin harness for coordinating free AI web GUIs, local models, and APIs."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "albertkho528" }]
+dependencies = []
+
+[project.scripts]
+ai-orchestrator = "ai_orchestrator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

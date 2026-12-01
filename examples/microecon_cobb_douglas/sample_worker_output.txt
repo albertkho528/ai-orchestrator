@@ -1,0 +1,112 @@
+Here is the completed Cobb-Douglas consumer optimization generator module:
+
+<<<AI_ORCHESTRATOR_ARTIFACT_BEGIN>>>
+"""Deterministic Cobb-Douglas consumer optimization question generator and grader."""
+
+from __future__ import annotations
+
+import math
+import random
+from typing import Any
+
+
+def generate_question(seed: int, difficulty: str = "standard") -> dict[str, Any]:
+    rng = random.Random(seed)
+    alpha_choices = [0.25, 0.3, 0.4, 0.6, 0.7, 0.75] if difficulty == "standard" else [0.2, 0.35, 0.65, 0.8]
+    alpha = rng.choice(alpha_choices)
+    beta = round(1.0 - alpha, 4)
+    px = float(rng.choice([2, 4, 5, 8, 10]))
+    py = float(rng.choice([2, 4, 5, 8, 10]))
+    income = float(rng.choice([80, 100, 120, 160, 200, 240]))
+
+    x_star = (alpha * income) / px
+    y_star = (beta * income) / py
+    max_utility = (x_star ** alpha) * (y_star ** beta)
+
+    prompt = (
+        f"A consumer has utility U(x, y) = x^{alpha} * y^{beta}, income I = ${income:.0f}, "
+        f"and faces prices Px = ${px:.0f} and Py = ${py:.0f}. "
+        "Find the optimal bundle (x*, y*) that maximizes utility subject to the budget constraint."
+    )
+    explanation = (
+        f"For Cobb-Douglas utility with alpha={alpha} and beta={beta} (alpha + beta = 1), "
+        f"the consumer spends share alpha on good x and share beta on good y: "
+        f"x* = ({alpha} * {income:.0f}) / {px:.0f} = {x_star:.4f}, "
+        f"y* = ({beta} * {income:.0f}) / {py:.0f} = {y_star:.4f}."
+    )
+    return {
+        "seed": seed,
+        "difficulty": difficulty,
+        "prompt": prompt,
+        "parameters": {
+            "alpha": alpha,
+            "beta": beta,
+            "px": px,
+            "py": py,
+            "income": income,
+        },
+        "solution": {
+            "x_star": round(x_star, 6),
+            "y_star": round(y_star, 6),
+            "max_utility": round(max_utility, 6),
+        },
+        "explanation": explanation,
+    }
+
+
+def grade_submission(
+    question: dict[str, Any],
+    student_x: float,
+    student_y: float,
+    tol: float = 1e-2,
+) -> dict[str, Any]:
+    p = question["parameters"]
+    s = question["solution"]
+    alpha, beta = float(p["alpha"]), float(p["beta"])
+    px, py, income = float(p["px"]), float(p["py"]), float(p["income"])
+    x_star, y_star = float(s["x_star"]), float(s["y_star"])
+    next_seed = int(question["seed"]) + 1000
+
+    if math.isclose(student_x, x_star, abs_tol=tol) and math.isclose(student_y, y_star, abs_tol=tol):
+        return {
+            "correct": True,
+            "mistake_type": "none",
+            "feedback": "Correct. Your bundle satisfies both MRS = Px/Py and the budget constraint.",
+            "next_seed": int(question["seed"]),
+        }
+
+    spend = px * student_x + py * student_y
+    if not math.isclose(spend, income, abs_tol=max(tol * (px + py), 1e-2)):
+        return {
+            "correct": False,
+            "mistake_type": "budget_violation",
+            "feedback": (
+                f"Your bundle costs ${spend:.2f}, which does not exhaust the ${income:.2f} budget. "
+                "Check Px*x + Py*y = I and try the new variation."
+            ),
+            "next_seed": next_seed,
+        }
+
+    swapped_x = (beta * income) / px
+    swapped_y = (alpha * income) / py
+    if math.isclose(student_x, swapped_x, abs_tol=tol) and math.isclose(student_y, swapped_y, abs_tol=tol):
+        return {
+            "correct": False,
+            "mistake_type": "swapped_weights",
+            "feedback": (
+                f"You swapped the expenditure shares: good x receives share alpha={alpha} "
+                f"and good y receives share beta={beta}. Try the next variation."
+            ),
+            "next_seed": next_seed,
+        }
+
+    return {
+        "correct": False,
+        "mistake_type": "wrong_ratio",
+        "feedback": (
+            "Your bundle lies on the budget line but does not satisfy tangency (MRS = Px/Py). "
+            "Recall x* = (alpha * I) / Px and y* = (beta * I) / Py."
+        ),
+        "next_seed": next_seed,
+    }
+<<<AI_ORCHESTRATOR_ARTIFACT_END>>>
