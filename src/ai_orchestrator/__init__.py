@@ -1,4 +1,4 @@
-"""ai-orchestrator: Verification-first thin harness for manual GUI, local, and API AI workflows."""
+"""ai-orchestrator: Verification-first harness for free web GUIs, local models, and APIs."""
 
 __all__ = ["__version__"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"

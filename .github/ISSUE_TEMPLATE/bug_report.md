@@ -9,11 +9,11 @@ labels: bug
 Describe what failed and what you expected instead.
 
 ## Reproduction Steps
-1. Command executed:
+1. Command or dashboard action:
 2. Task spec or minimal example:
 3. Observed output:
 
 ## Environment
-- OS:
+- OS (Windows / macOS / Linux):
 - Python version (`python --version`):
-- Worker adapter used (`manual_gui` / `openai_compat`):
+- Interface (`CLI` / `Dashboard`):

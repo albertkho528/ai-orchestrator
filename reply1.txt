@@ -1,0 +1,333 @@
+﻿<<<AI_ORCHESTRATOR_ARTIFACT_BEGIN>>>
+"""Deterministic Cobb-Douglas utility maximization question generator and grader.
+
+Standard library only. Provides:
+
+generate_question(seed, difficulty='standard') -> dict
+
+grade_submission(question, student_x, student_y, tol=1e-2) -> dict
+
+Utility: U(x, y) = xalpha * ybeta, with alpha > 0, beta > 0, alpha + beta == 1.0.
+Marshallian demand:
+x_star = (alpha / (alpha + beta)) * (income / px)
+y_star = (beta / (alpha + beta)) * (income / py)
+"""
+
+from future import annotations
+
+import math
+import random
+from typing import Any, Dict
+
+all = ["generate_question", "grade_submission"]
+
+_ALPHA_BETA_SUM_TOL = 1e-9
+_BUDGET_TOL = 1e-6
+
+---------------------------------------------------------------------------
+Internal helpers
+---------------------------------------------------------------------------
+def _approx_equal(a: float, b: float, tol: float) -> bool:
+return abs(a - b) <= tol
+
+def _validate_parameters(alpha: float, beta: float, px: float, py: float,
+income: float) -> None:
+"""Raise ValueError if parameters violate the problem invariants."""
+if not (alpha > 0.0) or not (beta > 0.0):
+raise ValueError("alpha and beta must be strictly positive")
+if abs((alpha + beta) - 1.0) > _ALPHA_BETA_SUM_TOL:
+raise ValueError("alpha + beta must equal 1.0 within 1e-9")
+if not (px > 0.0) or not (py > 0.0):
+raise ValueError("px and py must be strictly positive")
+if not (income > 0.0):
+raise ValueError("income must be strictly positive")
+
+def _marshallian_demand(alpha: float, beta: float, px: float, py: float,
+income: float) -> tuple[float, float]:
+"""Return exact Marshallian demand (x_star, y_star)."""
+total = alpha + beta
+x_star = (alpha / total) * (income / px)
+y_star = (beta / total) * (income / py)
+return x_star, y_star
+
+def _utility(alpha: float, beta: float, x: float, y: float) -> float:
+"""Cobb-Douglas utility U(x, y) = xalpha * ybeta (handles x or y == 0)."""
+if x <= 0.0 or y <= 0.0:
+return 0.0
+return (x ** alpha) * (y ** beta)
+
+def _build_prompt(alpha: float, beta: float, px: float, py: float,
+income: float) -> str:
+return (
+"A consumer has Cobb-Douglas utility U(x, y) = x^{alpha:.4f} * y^{beta:.4f}, "
+"where alpha = {alpha:.4f} and beta = {beta:.4f} (note alpha + beta = 1). "
+"The price of x is px = {px:.4f} and the price of y is py = {py:.4f}. "
+"The consumer's income is I = {income:.4f}. "
+"Find the utility-maximizing bundle (x, y)."
+).format(alpha=alpha, beta=beta, px=px, py=py, income=income)
+
+def _build_explanation(alpha: float, beta: float, px: float, py: float,
+income: float, x_star: float, y_star: float,
+max_utility: float) -> str:
+total = alpha + beta
+budget_used = px * x_star + py * y_star
+mrs = (alpha / beta) * (y_star / x_star) if x_star > 0 and y_star > 0 else float("inf")
+price_ratio = px / py
+return (
+"Cobb-Douglas demand with alpha + beta = 1 has budget shares equal to the "
+"exponents: x* = (alpha/(alpha+beta)) * (I/px) and "
+"y* = (beta/(alpha+beta)) * (I/py).\n"
+"Step 1: total exponent mass alpha + beta = {total:.6f}.\n"
+"Step 2: x* = ({alpha:.4f}/{total:.4f}) * ({income:.4f}/{px:.4f}) = {x_star:.6f}.\n"
+"Step 3: y* = ({beta:.4f}/{total:.4f}) * ({income:.4f}/{py:.4f}) = {y_star:.6f}.\n"
+"Step 4: budget check: px*x* + py*y* = {budget_used:.6f} "
+"(income = {income:.4f}).\n"
+"Step 5: MRS = (alpha/beta)(y/x) = {mrs:.6f} equals px/py = "
+"{price_ratio:.6f} at the optimum.\n"
+"Step 6: max utility U = (x)^alpha * (y)^beta = {max_utility:.6f}."
+).format(
+total=total,
+alpha=alpha,
+beta=beta,
+income=income,
+px=px,
+py=py,
+x_star=x_star,
+y_star=y_star,
+budget_used=budget_used,
+mrs=mrs,
+price_ratio=price_ratio,
+max_utility=max_utility,
+)
+
+---------------------------------------------------------------------------
+Public API
+---------------------------------------------------------------------------
+def generate_question(seed: int, difficulty: str = "standard") -> dict:
+"""Generate a deterministic, verified Cobb-Douglas question for seed.
+
+Parameters
+
+seed : int
+Deterministic seed. Identical seeds produce identical questions.
+difficulty : str
+One of 'easy', 'standard', 'hard'. Affects numeric ranges only.
+
+Returns
+
+dict with keys: seed, difficulty, prompt, parameters, solution, explanation.
+"""
+if not isinstance(seed, int):
+raise TypeError("seed must be an int")
+if difficulty not in ("easy", "standard", "hard"):
+raise ValueError("difficulty must be 'easy', 'standard', or 'hard'")
+
+rng = random.Random(seed)
+
+if difficulty == "easy":
+alpha = round(rng.uniform(0.2, 0.8), 4)
+elif difficulty == "hard":
+alpha = round(rng.uniform(0.05, 0.95), 4)
+else:
+alpha = round(rng.uniform(0.1, 0.9), 4)
+
+beta = round(1.0 - alpha, 6)
+
+Guarantee the invariant exactly within tolerance.
+if abs((alpha + beta) - 1.0) > _ALPHA_BETA_SUM_TOL:
+beta = 1.0 - alpha
+
+if difficulty == "easy":
+px = float(rng.randint(1, 10))
+py = float(rng.randint(1, 10))
+income = float(rng.randint(20, 200))
+elif difficulty == "hard":
+px = round(rng.uniform(0.5, 20.0), 4)
+py = round(rng.uniform(0.5, 20.0), 4)
+income = round(rng.uniform(50.0, 2000.0), 4)
+else:
+px = round(rng.uniform(1.0, 12.0), 4)
+py = round(rng.uniform(1.0, 12.0), 4)
+income = round(rng.uniform(30.0, 500.0), 4)
+
+_validate_parameters(alpha, beta, px, py, income)
+
+x_star, y_star = _marshallian_demand(alpha, beta, px, py, income)
+
+Budget exhaustion must hold.
+if abs(px * x_star + py * y_star - income) > _BUDGET_TOL:
+raise AssertionError("budget exhaustion invariant violated")
+
+max_utility = _utility(alpha, beta, x_star, y_star)
+
+Verify MRS == px / py at the optimum (within tolerance).
+if x_star > 0.0 and y_star > 0.0:
+mrs = (alpha / beta) * (y_star / x_star)
+if abs(mrs - (px / py)) > 1e-6:
+raise AssertionError("MRS != px/py at the optimum")
+
+parameters = {
+"alpha": alpha,
+"beta": beta,
+"px": px,
+"py": py,
+"income": income,
+}
+solution = {
+"x_star": x_star,
+"y_star": y_star,
+"max_utility": max_utility,
+}
+
+return {
+"seed": seed,
+"difficulty": difficulty,
+"prompt": _build_prompt(alpha, beta, px, py, income),
+"parameters": parameters,
+"solution": solution,
+"explanation": _build_explanation(
+alpha, beta, px, py, income, x_star, y_star, max_utility
+),
+}
+
+def grade_submission(question: dict, student_x: float, student_y: float,
+tol: float = 1e-2) -> dict:
+"""Grade a student's (x, y) submission against the question's solution.
+
+Returns a dict with keys: correct, mistake_type, feedback, next_seed.
+mistake_type is one of 'none', 'budget_violation', 'swapped_weights',
+'wrong_ratio', 'other'.
+"""
+if not isinstance(question, dict):
+raise TypeError("question must be a dict")
+for key in ("parameters", "solution", "seed"):
+if key not in question:
+raise ValueError(f"question missing required key: {key!r}")
+
+if not isinstance(student_x, (int, float)) or not isinstance(
+student_y, (int, float)
+):
+raise TypeError("student_x and student_y must be numeric")
+if not (tol > 0.0):
+raise ValueError("tol must be positive")
+
+params = question["parameters"]
+alpha = float(params["alpha"])
+beta = float(params["beta"])
+px = float(params["px"])
+py = float(params["py"])
+income = float(params["income"])
+
+_validate_parameters(alpha, beta, px, py, income)
+
+sol = question["solution"]
+x_star = float(sol["x_star"])
+y_star = float(sol["y_star"])
+
+sx = float(student_x)
+sy = float(student_y)
+
+seed = int(question["seed"])
+
+Deterministic, distinct variation seed on any wrong answer.
+next_seed = seed + 1
+
+exact_x = _approx_equal(sx, x_star, tol)
+exact_y = _approx_equal(sy, y_star, tol)
+
+if exact_x and exact_y:
+return {
+"correct": True,
+"mistake_type": "none",
+"feedback": (
+"Correct. Your bundle (x, y) = ({sx:.4f}, {sy:.4f}) matches the "
+"Marshallian demand (x, y) = ({x_star:.4f}, {y_star:.4f}), "
+"exhausts the budget, and satisfies MRS = px/py."
+).format(sx=sx, sy=sy, x_star=x_star, y_star=y_star),
+"next_seed": next_seed,
+}
+
+Diagnose the mistake.
+1) Swapped weights: a classic error is assigning beta to x and alpha to y.
+swapped_x = (beta / (alpha + beta)) * (income / px)
+swapped_y = (alpha / (alpha + beta)) * (income / py)
+if _approx_equal(sx, swapped_x, tol) and _approx_equal(sy, swapped_y, tol):
+return {
+"correct": False,
+"mistake_type": "swapped_weights",
+"feedback": (
+"It looks like the exponents were swapped: you used beta for x and "
+"alpha for y. Remember x* uses alpha/(alpha+beta) and y* uses "
+"beta/(alpha+beta). Correct bundle: (x, y) = "
+"({x_star:.4f}, {y_star:.4f})."
+).format(x_star=x_star, y_star=y_star),
+"next_seed": next_seed,
+}
+
+2) Budget violation: the submitted bundle costs more than income
+(spending more than available) or does not exhaust the budget
+when it otherwise looks like a candidate optimum.
+spent = px * sx + py * sy
+overspend = spent - income
+if overspend > _BUDGET_TOL:
+return {
+"correct": False,
+"mistake_type": "budget_violation",
+"feedback": (
+"Budget violation: pxx + pyy = {spent:.4f} exceeds income = "
+"{income:.4f}. A utility-maximizing bundle must exhaust the budget "
+"(within 1e-6). Correct bundle: (x, y) = ({x_star:.4f}, "
+"{y_star:.4f})."
+).format(
+spent=spent, income=income, x_star=x_star, y_star=y_star
+),
+"next_seed": next_seed,
+}
+
+3) Wrong ratio: on budget (or under) but not matching the demand ratio.
+ratio_ok = False
+if sx > 0.0 and sy > 0.0:
+student_ratio = sy / sx
+target_ratio = (beta / alpha) * (px / py)
+ratio_ok = _approx_equal(student_ratio, target_ratio, 1e-2)
+
+if not ratio_ok:
+return {
+"correct": False,
+"mistake_type": "wrong_ratio",
+"feedback": (
+"The bundle is not on the optimal expansion path: at the optimum "
+"the tangency condition MRS = (alpha/beta)(y/x) = px/py must hold, "
+"i.e. y/x = (beta/alpha)(px/py). Your ratio y/x = {sr:.4f} does not "
+"match the required ratio. Correct bundle: (x, y) = "
+"({x_star:.4f}, {y_star:.4f})."
+).format(
+sr=(sy / sx) if sx > 0 else float("inf"),
+x_star=x_star,
+y_star=y_star,
+),
+"next_seed": next_seed,
+}
+
+4) Fallback.
+return {
+"correct": False,
+"mistake_type": "other",
+"feedback": (
+"Incorrect bundle. Recompute x* = (alpha/(alpha+beta))(income/px) and "
+"y = (beta/(alpha+beta))(income/py) with alpha = {alpha:.4f}, "
+"beta = {beta:.4f}, px = {px:.4f}, py = {py:.4f}, income = "
+"{income:.4f}. Correct bundle: (x, y*) = ({x_star:.4f}, "
+"{y_star:.4f})."
+).format(
+alpha=alpha,
+beta=beta,
+px=px,
+py=py,
+income=income,
+x_star=x_star,
+y_star=y_star,
+),
+"next_seed": next_seed,
+}
+<<<AI_ORCHESTRATOR_ARTIFACT_END>>>

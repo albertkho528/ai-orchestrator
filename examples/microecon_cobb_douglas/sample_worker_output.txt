@@ -1,6 +1,4 @@
-Here is the completed Cobb-Douglas consumer optimization generator module:
-
-<<<AI_ORCHESTRATOR_ARTIFACT_BEGIN>>>
+```python
 """Deterministic Cobb-Douglas consumer optimization question generator and grader."""
 
 from __future__ import annotations
@@ -38,13 +36,7 @@ def generate_question(seed: int, difficulty: str = "standard") -> dict[str, Any]
         "seed": seed,
         "difficulty": difficulty,
         "prompt": prompt,
-        "parameters": {
-            "alpha": alpha,
-            "beta": beta,
-            "px": px,
-            "py": py,
-            "income": income,
-        },
+        "parameters": {"alpha": alpha, "beta": beta, "px": px, "py": py, "income": income},
         "solution": {
             "x_star": round(x_star, 6),
             "y_star": round(y_star, 6),
@@ -109,4 +101,4 @@ def grade_submission(
         ),
         "next_seed": next_seed,
     }
-<<<AI_ORCHESTRATOR_ARTIFACT_END>>>
+```

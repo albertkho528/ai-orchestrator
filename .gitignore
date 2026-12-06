@@ -10,5 +10,9 @@ build/
 .env.*
 !.env.example
 .orchestrator_runs/
+tasks/
+TODO.md
+CHECKLIST.md
+*.todo
 .DS_Store
 Thumbs.db

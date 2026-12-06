@@ -72,7 +72,6 @@ def main() -> int:
             print(f"Wrong max_utility for seed={seed}: got {u_max}, expected {expected_u}", file=sys.stderr)
             return 1
 
-        # Verify tangency condition: MRS = (alpha/beta) * (y_star / x_star) == px / py
         mrs = (alpha / beta) * (y_star / x_star)
         if not math.isclose(mrs, px / py, rel_tol=1e-5, abs_tol=1e-6):
             print(f"MRS != Px/Py for seed={seed}", file=sys.stderr)
@@ -84,7 +83,6 @@ def main() -> int:
         print(f"Insufficient randomization: only {len(seen_prompts)} unique prompts in 20 seeds", file=sys.stderr)
         return 1
 
-    # Verify grading & mistake classification on a non-symmetric alpha != beta case
     q_test = None
     for seed in range(1, 50):
         cand = mod.generate_question(seed=seed)

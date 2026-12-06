@@ -1,0 +1,56 @@
+```python
+"""Causal SMA crossover backtester with explicit transaction cost accounting."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def compute_positions(prices: list[float], short_window: int, long_window: int) -> list[int]:
+    if short_window <= 0 or long_window <= short_window:
+        raise ValueError("Require 0 < short_window < long_window.")
+    positions: list[int] = []
+    for t in range(len(prices)):
+        if t < long_window:
+            positions.append(0)
+            continue
+        # Strictly causal: uses prices[:t] only (up to t-1)
+        short_ma = sum(prices[t - short_window : t]) / short_window
+        long_ma = sum(prices[t - long_window : t]) / long_window
+        positions.append(1 if short_ma > long_ma else 0)
+    return positions
+
+
+def run_backtest(
+    prices: list[float],
+    short_window: int,
+    long_window: int,
+    cost_bps: float = 10.0,
+) -> dict[str, Any]:
+    positions = compute_positions(prices, short_window, long_window)
+    equity_gross = 1.0
+    equity_net = 1.0
+    curve = [1.0]
+    trades = 0
+    prev_pos = 0
+
+    for t in range(1, len(prices)):
+        pos = positions[t]
+        turnover = abs(pos - prev_pos)
+        if turnover > 0:
+            trades += 1
+        period_ret = (prices[t] - prices[t - 1]) / prices[t - 1]
+        gross_step = pos * period_ret
+        cost = turnover * (cost_bps / 10_000.0)
+        equity_gross *= 1.0 + gross_step
+        equity_net *= 1.0 + gross_step - cost
+        curve.append(round(equity_net, 8))
+        prev_pos = pos
+
+    return {
+        "gross_return": round(equity_gross - 1.0, 8),
+        "net_return": round(equity_net - 1.0, 8),
+        "trades": trades,
+        "equity_curve": curve,
+    }
+```
