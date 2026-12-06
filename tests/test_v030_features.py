@@ -163,5 +163,23 @@ class V030FeatureTests(unittest.TestCase):
             self.assertEqual(bench["quadrant_summary"]["recommended_primary_quadrant"], "Best Quadrant (Champion)")
 
 
+    def test_frontend_js_syntax_and_dom_id_parity(self) -> None:
+        import re
+        import shutil
+        import subprocess
+
+        html = (REPO_ROOT / "src" / "ai_orchestrator" / "static" / "index.html").read_text(encoding="utf-8")
+        js_path = REPO_ROOT / "src" / "ai_orchestrator" / "static" / "app.js"
+        js = js_path.read_text(encoding="utf-8")
+
+        html_ids = set(re.findall(r'id="([^"]+)"', html))
+        js_ids = set(re.findall(r'\$\("([^"]+)"\)', js))
+        self.assertEqual(sorted(js_ids - html_ids), [], "app.js references missing HTML IDs")
+
+        if shutil.which("node"):
+            proc = subprocess.run(["node", "--check", str(js_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"JS syntax error: {proc.stderr}")
+
+
 if __name__ == "__main__":
     unittest.main()

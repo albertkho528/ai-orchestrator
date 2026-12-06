@@ -972,8 +972,7 @@
     const domain = $("tb-customize-drawer")?.open ? $("tb-domain").value : inferred.domain;
     const format = $("tb-customize-drawer")?.open ? $("tb-format").value : inferred.format;
     const ext = format === "json" ? ".json" : format === "python_module" ? ".py" : domain === "sql" ? ".sql" : ".md";
-    const shortTitle = quickPrompt ? quickPrompt.split(/[.!?
-]/)[0].trim().slice(0, 64) : "Custom Task";
+    const shortTitle = quickPrompt ? quickPrompt.split(/[.!?\n]/)[0].trim().slice(0, 64) : "Custom Task";
     const slug = slugify(shortTitle);
     const maxCost = state.quickGoal === "free_only" ? 0.0 : Number($("tb-cost").value || 0.5);
     const rawCriteria = $("tb-criteria").value.split("\n").map((s) => s.trim()).filter(Boolean);

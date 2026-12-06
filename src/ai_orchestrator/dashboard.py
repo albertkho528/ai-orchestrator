@@ -405,7 +405,7 @@ def serve_dashboard(
     server = create_server(runs_dir=runs_dir, host=host, port=port)
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
-    print(f"ai-orchestrator v0.4.1 dashboard running at {url}")
+    print(f"ai-orchestrator v0.4.2 dashboard running at {url}")
     print("Bound strictly to localhost with per-session CSRF + strict CSP. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
