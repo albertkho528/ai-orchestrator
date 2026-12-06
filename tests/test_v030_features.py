@@ -127,5 +127,41 @@ class V030FeatureTests(unittest.TestCase):
             self.assertEqual(rc, 0)
 
 
+    def test_interactive_demo_and_builtin_benchmark_suite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runs_dir = Path(tmp) / "runs"
+            eng = OrchestratorEngine(runs_dir=runs_dir, workspace_root=REPO_ROOT)
+
+            # 1. Interactive 30-second demo
+            demo = eng.start_interactive_demo()
+            self.assertEqual(demo["state"]["run_kind"], "demo")
+            self.assertTrue(demo["sample_output"])
+
+            # 2. Built-in Benchmark Suite with mock automated worker across 2 tasks
+            t1 = EXAMPLES_DIR / "sql_query_validation" / "task.json"
+            t2 = EXAMPLES_DIR / "json_schema_extraction" / "task.json"
+            samples = {
+                "sql": (EXAMPLES_DIR / "sql_query_validation" / "sample_worker_output.txt").read_text(encoding="utf-8"),
+                "json": (EXAMPLES_DIR / "json_schema_extraction" / "sample_worker_output.txt").read_text(encoding="utf-8"),
+            }
+
+            def mock_factory(worker_id: str, provider: dict | None):
+                class _Adapter:
+                    def execute(self, prompt: str):
+                        txt = samples["sql"] if "SQLite" in prompt else samples["json"]
+                        return SimpleNamespace(raw_text=txt, api_cost_usd=0.0, worker=worker_id)
+
+                return _Adapter()
+
+            bench = eng.run_benchmark_suite(
+                workers=["openai_compat:ollama-qwen2.5-coder-14b"],
+                task_paths=[t1, t2],
+                adapter_factory=mock_factory,
+            )
+            self.assertEqual(bench["tasks_count"], 2)
+            self.assertTrue(all(r["status"] == "approved" for r in bench["runs"]))
+            self.assertEqual(bench["quadrant_summary"]["recommended_primary_quadrant"], "Best Quadrant (Champion)")
+
+
 if __name__ == "__main__":
     unittest.main()

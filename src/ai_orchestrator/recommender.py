@@ -1,8 +1,9 @@
-"""Two-layer benchmark-informed model recommender (dated public priors + verified local ledger override)."""
+"""Two-layer benchmark-informed model recommender with 4-Quadrant routing & prior freshness guard."""
 
 from __future__ import annotations
 
 import json
+from datetime import date
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,9 @@ from typing import Any
 from ai_orchestrator.ledger import summarize_runs
 
 MIN_LOCAL_RUNS_FOR_OVERRIDE = 3
+STALE_PRIOR_DAYS = 45
+QUALITY_QUADRANT_THRESHOLD = 85.0
+EFFICIENCY_QUADRANT_THRESHOLD = 80.0
 
 DOMAIN_TO_BUCKET: dict[str, str] = {
     "coding": "coding",
@@ -34,6 +38,17 @@ DOMAIN_TO_BUCKET: dict[str, str] = {
 }
 
 FREE_COST_TIERS = frozenset({"free_web", "local_free", "subscription"})
+
+# Backward compatibility map for v0.2/v0.3 legacy worker IDs
+LEGACY_WORKER_ALIASES: dict[str, str] = {
+    "manual_gui:deepseek-free": "manual_gui:deepseek-v3",
+    "manual_gui:gemini-4-neon": "manual_gui:gemini-2.5-pro",
+    "manual_gui:chatgpt-plus": "manual_gui:openai-gpt-4o",
+    "manual_gui:qwen-free": "manual_gui:qwen-2.5-coder-32b",
+    "manual_gui:kimi-free": "manual_gui:kimi-web-auto",
+    "openai_compat:deepseek-flash": "openai_compat:deepseek-v3-api",
+    "openai_compat:ollama-local": "openai_compat:ollama-qwen2.5-coder-14b",
+}
 
 
 def map_domain_to_bucket(domain: str) -> str:
@@ -75,7 +90,7 @@ def save_priors(runs_dir: Path, catalog: dict[str, Any]) -> dict[str, Any]:
     return catalog
 
 
-def _compute_local_score(worker_stat: dict[str, Any]) -> float:
+def _compute_local_quality(worker_stat: dict[str, Any]) -> float:
     runs = max(1, int(worker_stat.get("runs", 0)))
     acceptance = float(worker_stat.get("acceptance_rate", 0.0))
     first_pass = float(worker_stat.get("first_pass_rate", 0.0))
@@ -86,6 +101,36 @@ def _compute_local_score(worker_stat: dict[str, Any]) -> float:
     return round(max(0.0, min(100.0, raw)), 1)
 
 
+def _compute_local_efficiency(worker_stat: dict[str, Any]) -> float:
+    cost = worker_stat.get("cost_per_approved_usd")
+    if cost is None:
+        return 40.0
+    # $0.00 -> 98, $0.50 -> 88, $1.50 -> 72, $4.00+ -> 35
+    score = 98.0 - (float(cost) * 16.0)
+    return round(max(20.0, min(99.0, score)), 1)
+
+
+def classify_quadrant(quality_score: float, efficiency_score: float) -> tuple[str, str]:
+    high_q = quality_score >= QUALITY_QUADRANT_THRESHOLD
+    high_e = efficiency_score >= EFFICIENCY_QUADRANT_THRESHOLD
+    if high_q and high_e:
+        return "champion", "Best Quadrant (Champion)"
+    if high_q and not high_e:
+        return "heavy_hitter", "Heavy Hitter (Escalation)"
+    if not high_q and high_e:
+        return "fast_draft", "Fast Draft"
+    return "avoid", "Low ROI"
+
+
+def _compute_freshness(as_of: str) -> tuple[int | None, bool]:
+    try:
+        parsed = date.fromisoformat(as_of[:10])
+        age = max(0, (date.today() - parsed).days)
+        return age, age > STALE_PRIOR_DAYS
+    except ValueError:
+        return None, False
+
+
 def recommend_models(
     runs_dir: Path,
     domain: str = "general",
@@ -93,84 +138,107 @@ def recommend_models(
     hourly_rate: float = 25.0,
     include_kinds: tuple[str, ...] = ("real", "benchmark"),
     prefer_automated: bool = False,
-    top_k: int = 8,
+    cost_tier_filter: str = "all",
+    top_k: int = 16,
 ) -> dict[str, Any]:
-    """Rank models using dated cold-start priors blended with verified local ledger performance."""
+    """Rank models into 4 Quadrants using dated public priors blended with our own verified benchmark/real ledger."""
     catalog = load_priors(runs_dir)
     as_of = str(catalog.get("as_of", "unknown"))
+    age_days, is_stale = _compute_freshness(as_of)
     bucket = map_domain_to_bucket(domain)
     report = summarize_runs(runs_dir, human_hourly_rate_usd=hourly_rate, include_kinds=include_kinds)
-    local_by_worker = {row["worker"]: row for row in report.get("by_worker", [])}
+
+    # Index local stats by canonical ID (supporting v0.2/v0.3 legacy aliases too)
+    local_by_worker: dict[str, dict[str, Any]] = {}
+    for row in report.get("by_worker", []):
+        wk = row["worker"]
+        canonical = LEGACY_WORKER_ALIASES.get(wk, wk)
+        local_by_worker[wk] = row
+        if canonical not in local_by_worker:
+            local_by_worker[canonical] = row
 
     ranked: list[dict[str, Any]] = []
     for model in catalog.get("models", []):
         model_id = str(model["id"])
-        ratings = model.get("ratings", {})
-        prior_score = float(ratings.get(bucket, ratings.get("writing_general", 75.0)))
         cost_tier = str(model.get("cost_tier", "free_web"))
+        if cost_tier_filter != "all" and cost_tier != cost_tier_filter:
+            continue
+
+        ratings = model.get("ratings", {})
+        prior_quality = float(ratings.get(bucket, ratings.get("writing_general", 75.0)))
+        prior_efficiency = float(model.get("efficiency_prior", 85.0))
         mode = str(model.get("mode", "manual"))
         requires_budget = max_cost_usd <= 0.0 and cost_tier not in FREE_COST_TIERS
 
         local_stat = local_by_worker.get(model_id)
         local_runs = int(local_stat["runs"]) if local_stat else 0
-        local_score: float | None = None
+        local_quality: float | None = None
+        local_efficiency: float | None = None
         if local_stat and local_runs > 0:
-            local_score = _compute_local_score(local_stat)
+            local_quality = _compute_local_quality(local_stat)
+            local_efficiency = _compute_local_efficiency(local_stat)
 
-        if local_score is not None and local_runs >= MIN_LOCAL_RUNS_FOR_OVERRIDE:
-            local_weight = min(0.85, local_runs / (local_runs + 2.0))
-            blended = (local_score * local_weight) + (prior_score * (1.0 - local_weight))
-            source_badge = f"Verified Local Rating ({local_runs} runs)"
+        if local_quality is not None and local_runs >= MIN_LOCAL_RUNS_FOR_OVERRIDE:
+            w = min(0.85, local_runs / (local_runs + 2.0))
+            quality = (local_quality * w) + (prior_quality * (1.0 - w))
+            efficiency = ((local_efficiency or prior_efficiency) * w) + (prior_efficiency * (1.0 - w))
+            source_badge = f"Our Benchmark ({local_runs} runs)"
             rating_source = "local_verified"
-        elif local_score is not None and local_runs > 0:
-            local_weight = 0.25 * (local_runs / MIN_LOCAL_RUNS_FOR_OVERRIDE)
-            blended = (local_score * local_weight) + (prior_score * (1.0 - local_weight))
+        elif local_quality is not None and local_runs > 0:
+            w = 0.30 * (local_runs / MIN_LOCAL_RUNS_FOR_OVERRIDE)
+            quality = (local_quality * w) + (prior_quality * (1.0 - w))
+            efficiency = ((local_efficiency or prior_efficiency) * w) + (prior_efficiency * (1.0 - w))
             source_badge = f"Prior + {local_runs} Local Run{'s' if local_runs != 1 else ''}"
             rating_source = "blended_early"
         else:
-            blended = prior_score
-            source_badge = f"Public Prior (as of {as_of})"
+            quality = prior_quality
+            efficiency = prior_efficiency
+            source_badge = f"Public Prior ({as_of})"
             rating_source = "public_prior"
 
-        # Apply practical routing adjustments without falsifying raw capability scores
-        rank_score = blended
+        quality = round(max(0.0, min(100.0, quality)), 1)
+        efficiency = round(max(0.0, min(100.0, efficiency)), 1)
+        quadrant, quadrant_label = classify_quadrant(quality, efficiency)
+
+        # Composite score favoring the Best Quadrant (Champions)
+        quadrant_bonus = 12.0 if quadrant == "champion" else (4.0 if quadrant == "heavy_hitter" else 0.0)
+        rank_score = (quality * 0.65) + (efficiency * 0.35) + quadrant_bonus
         if requires_budget:
             rank_score -= 18.0
         if prefer_automated and mode == "automated":
             rank_score += 6.0
-        elif not prefer_automated and mode == "automated" and not requires_budget:
-            rank_score += 2.0  # Slight bonus for avoiding clipboard corruption
 
-        # Build concise plain-English explanation
         if rating_source == "local_verified" and local_stat:
             pct = round(float(local_stat["acceptance_rate"]) * 100)
             fp = round(float(local_stat["first_pass_rate"]) * 100)
-            reason = (
-                f"Proven in your local ledger: {pct}% approved ({fp}% first-pass) across "
-                f"{local_runs} real runs."
-            )
+            reason = f"Verified in your benchmark ledger: {pct}% approved ({fp}% first-pass) across {local_runs} runs."
         elif requires_budget:
-            reason = (
-                f"Strong {bucket.replace('_', ' ')} prior ({prior_score:.0f}/100), "
-                "but requires setting budget max_cost_usd > 0."
-            )
+            reason = f"Strong {bucket.replace('_', ' ')} score ({quality:.0f}/100), requires setting budget > $0."
         else:
-            reason = str(model.get("benchmark_notes", f"Strong {bucket.replace('_', ' ')} capability."))
+            reason = str(model.get("benchmark_notes", f"Strong {bucket.replace('_', ' ')} performance."))
 
         ranked.append(
             {
                 "id": model_id,
                 "label": str(model.get("label", model_id)),
+                "provider_brand": str(model.get("provider_brand", "AI")),
+                "brand_color": str(model.get("brand_color", "#2563eb")),
                 "mode": mode,
                 "url": str(model.get("url", "")),
+                "web_picker_hint": str(model.get("web_picker_hint", "")),
                 "cost_tier": cost_tier,
                 "speed_tier": str(model.get("speed_tier", "medium")),
+                "reasoning_tier": str(model.get("reasoning_tier", "fast")),
                 "context_k": int(model.get("context_k", 128)),
                 "domain_bucket": bucket,
-                "score": round(max(0.0, min(100.0, blended)), 1),
+                "score": quality,
+                "quality_score": quality,
+                "efficiency_score": efficiency,
+                "quadrant": quadrant,
+                "quadrant_label": quadrant_label,
                 "rank_score": round(rank_score, 2),
-                "prior_score": round(prior_score, 1),
-                "local_score": local_score,
+                "prior_score": round(prior_quality, 1),
+                "local_score": local_quality,
                 "rating_source": rating_source,
                 "source_badge": source_badge,
                 "requires_budget": requires_budget,
@@ -181,22 +249,35 @@ def recommend_models(
             }
         )
 
-    ranked.sort(key=lambda item: (item["rank_score"], item["score"]), reverse=True)
+    ranked.sort(key=lambda item: (item["rank_score"], item["quality_score"]), reverse=True)
     top_models = ranked[:top_k]
 
-    # Pick a smart escalation candidate (highest raw capability score different from #1)
-    primary = top_models[0] if top_models else None
-    escalation_candidates = sorted(ranked, key=lambda x: x["score"], reverse=True)
-    escalation = next((m for m in escalation_candidates if not primary or m["id"] != primary["id"]), primary)
+    # Auto-pick primary strictly from Best Quadrant (Champions) eligible under budget if available
+    champions = [m for m in ranked if m["quadrant"] == "champion" and not m["requires_budget"]]
+    primary = champions[0] if champions else (top_models[0] if top_models else None)
+
+    # Auto-pick escalation from highest quality Heavy Hitter or next-highest quality model
+    heavy = sorted(
+        [m for m in ranked if not primary or m["id"] != primary["id"]],
+        key=lambda x: (x["quadrant"] == "heavy_hitter", x["quality_score"]),
+        reverse=True,
+    )
+    escalation = heavy[0] if heavy else primary
 
     return {
         "domain": domain,
         "domain_bucket": bucket,
         "as_of": as_of,
+        "prior_age_days": age_days,
+        "priors_stale": is_stale,
+        "stale_threshold_days": STALE_PRIOR_DAYS,
+        "quality_threshold": QUALITY_QUADRANT_THRESHOLD,
+        "efficiency_threshold": EFFICIENCY_QUADRANT_THRESHOLD,
         "source_note": str(catalog.get("source_note", "")),
         "max_cost_usd": float(max_cost_usd),
         "min_local_runs_for_override": MIN_LOCAL_RUNS_FOR_OVERRIDE,
-        "recommended_primary": primary["id"] if primary else "manual_gui:deepseek-free",
-        "recommended_escalation": escalation["id"] if escalation else "manual_gui:gemini-4-neon",
+        "recommended_primary": primary["id"] if primary else "manual_gui:deepseek-v3",
+        "recommended_primary_quadrant": primary["quadrant_label"] if primary else "Best Quadrant (Champion)",
+        "recommended_escalation": escalation["id"] if escalation else "manual_gui:gemini-2.5-pro",
         "models": top_models,
     }

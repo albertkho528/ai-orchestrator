@@ -213,7 +213,8 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 hourly_rate = float(qs.get("hourly_rate", ["25"])[0])
                 include_demo = qs.get("include_demo", ["0"])[0] in {"1", "true", "yes"}
                 prefer_auto = qs.get("prefer_automated", ["0"])[0] in {"1", "true", "yes"}
-                top_k = int(qs.get("top_k", ["8"])[0])
+                cost_tier = qs.get("cost_tier", ["all"])[0]
+                top_k = int(qs.get("top_k", ["16"])[0])
                 kinds = tuple(VALID_RUN_KINDS) if include_demo else ("real", "benchmark")
                 rec = eng.get_recommendations(
                     domain=domain,
@@ -221,12 +222,27 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                     hourly_rate=hourly_rate,
                     include_kinds=kinds,
                     prefer_automated=prefer_auto,
+                    cost_tier_filter=cost_tier,
                     top_k=top_k,
                 )
                 self._send_json(HTTPStatus.OK, rec)
                 return
             if path == "/api/doctor":
                 self._send_json(HTTPStatus.OK, eng.run_doctor())
+                return
+            if path == "/api/demo":
+                self._send_json(HTTPStatus.CREATED, eng.start_interactive_demo())
+                return
+            if path == "/api/benchmark-suite":
+                workers = body.get("workers") or []
+                if not isinstance(workers, list) or not workers:
+                    raise ValueError("Provide a non-empty `workers` list.")
+                res = eng.run_benchmark_suite(
+                    workers=[str(w) for w in workers],
+                    sandbox_mode=str(body.get("sandbox_mode", "subprocess")),
+                    approve_spend=bool(body.get("approve_spend", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
                 return
             if path == "/api/runs":
                 self._send_json(HTTPStatus.OK, {"runs": eng.list_runs()})
@@ -387,7 +403,7 @@ def serve_dashboard(
     server = create_server(runs_dir=runs_dir, host=host, port=port)
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
-    print(f"ai-orchestrator v0.3.0 dashboard running at {url}")
+    print(f"ai-orchestrator v0.4.0 dashboard running at {url}")
     print("Bound strictly to localhost with per-session CSRF + strict CSP. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()

@@ -1,7 +1,8 @@
-/* ai-orchestrator v0.3.0 local control plane — zero-dependency, XSS-safe DOM client */
+/* ai-orchestrator v0.4.0 local control plane — zero-dependency, XSS-safe DOM + SVG client */
 (() => {
   "use strict";
 
+  const SVG_NS = "http://www.w3.org/2000/svg";
   const TOKEN =
     document.querySelector('meta[name="orchestrator-token"]')?.getAttribute("content") || "";
 
@@ -14,16 +15,61 @@
     activeRunId: null,
     activeDetail: null,
     recommendations: null,
+    tierFilter: "all",
     timerStartMs: null,
     timerHandle: null,
     sse: null,
+    tutStep: 0,
   };
 
+  /* Crisp 1.5px-stroke Lucide-style SVG paths (zero external dependencies) */
+  const ICONS = {
+    grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
+    play: ["M6 4l14 8-14 8V4z"],
+    layers: ["M12 2L2 7l10 5 10-5-10-5z", "M2 17l10 5 10-5", "M2 12l10 5 10-5"],
+    chart: ["M3 3v18h18", "M7 15l4-4 3 3 5-6"],
+    shield: ["M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z", "M9 12l2 2 4-4"],
+    help: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4", "M12 17h.01"],
+    theme: ["M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"],
+    refresh: ["M21 12a9 9 0 1 1-2.6-6.4", "M21 3v6h-6"],
+    sparkles: ["M12 3l1.8 4.8L19 9.5l-5.2 1.7L12 16l-1.8-4.8L5 9.5l5.2-1.7L12 3z"],
+    trophy: ["M8 21h8", "M12 17v4", "M7 4h10v5a5 5 0 0 1-10 0V4z", "M7 6H4v2a3 3 0 0 0 3 3", "M17 6h3v2a3 3 0 0 1-3 3"],
+    copy: ["M9 9h11v11H9z", "M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"],
+    check: ["M20 6L9 17l-5-5"],
+    external: ["M14 3h7v7", "M10 14L21 3", "M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"],
+    upload: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12"],
+    download: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3"],
+    leaf: ["M11 20A7 7 0 0 1 4 13C4 7 11 3 20 3c0 9-4 17-9 17z", "M9 15l6-6"],
+  };
+
+  const TUTORIAL_STEPS = [
+    {
+      icon: "trophy",
+      title: "1. Pick a Task & Best-Quadrant Model",
+      body: "Choose what you want created (code, SQL, JSON, math, or a brief). Our 4-Quadrant Benchmark automatically recommends the highest-ROI model for that domain—and tells you the exact model to pick in the chat.",
+    },
+    {
+      icon: "copy",
+      title: "2. Copy Prompt or Click Auto-Run",
+      body: "For free web chats (DeepSeek-R1, Gemini 2.5 Flash, Claude 3.7 Sonnet, GPT-4o), click Copy Prompt and paste the reply back. For local Ollama or APIs, click Auto-Run & Escalate to let the engine run hands-free.",
+    },
+    {
+      icon: "shield",
+      title: "3. Automatic Deterministic Verification",
+      body: "Imported answers are never blindly trusted or auto-executed. Click Run Verification to run real syntax, safety, and domain unit tests. If anything fails, we generate a targeted repair prompt automatically.",
+    },
+    {
+      icon: "chart",
+      title: "4. Build Your Own AI Benchmark",
+      body: "Every real or benchmark run updates your private 4-Quadrant Matrix. After 3+ runs, your own verified Quality & Cost-per-Approved-Deliverable scores automatically override public priors.",
+    },
+  ];
+
   const VIEW_META = {
-    overview: ["Overview", "Verification-first orchestration with benchmark-guided model routing."],
+    overview: ["Overview", "Verification-first AI orchestration with our own 4-Quadrant benchmark."],
     workspace: ["Active Workspace", "Follow the 4-step rail: Prepare, Import, Verify, Approve."],
     tasks: ["Task Builder", "Create verifiable task specs or start from a proven starter pack."],
-    benchmarks: ["Models & Benchmarks", "Compare verified local cost-per-approved-deliverable against editable public priors."],
+    benchmarks: ["Benchmarks & 4-Quadrant Matrix", "Compare Quality vs. Efficiency and run our built-in 5-task Benchmark Suite."],
     deliverables: ["Deliverables & Health", "Download approved artifacts with SHA-256 provenance and inspect sandbox health."],
   };
 
@@ -90,7 +136,7 @@
     },
   };
 
-  /* DOM helpers (XSS-safe: textContent + createElement only) */
+  /* XSS-safe DOM + SVG helpers */
   const $ = (id) => document.getElementById(id);
 
   function el(tag, attrs = {}, text = "") {
@@ -104,6 +150,40 @@
     return node;
   }
 
+  function svgEl(tag, attrs = {}) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    return node;
+  }
+
+  function buildIcon(name) {
+    const svg = svgEl("svg", {
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.75",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    });
+    for (const d of ICONS[name] || ICONS.sparkles) {
+      svg.appendChild(svgEl("path", { d }));
+    }
+    return svg;
+  }
+
+  function hydrateIcons() {
+    document.querySelectorAll("[data-icon]").forEach((slot) => {
+      clear(slot);
+      slot.appendChild(buildIcon(slot.dataset.icon));
+    });
+    const mark = $("brand-mark");
+    if (mark) {
+      clear(mark);
+      mark.appendChild(buildIcon("shield"));
+    }
+  }
+
   function clear(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
@@ -114,7 +194,7 @@
     t.textContent = message;
     t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
   }
 
   async function api(path, method = "GET", body = null) {
@@ -137,7 +217,14 @@
     return "badge badge-info";
   }
 
-  /* Mode & Theme Persistence */
+  function quadrantBadgeClass(q) {
+    if (q === "champion") return "badge badge-ok";
+    if (q === "heavy_hitter") return "badge badge-info";
+    if (q === "fast_draft") return "badge badge-warn";
+    return "badge badge-danger";
+  }
+
+  /* Mode & Theme */
   function applyUiMode(mode) {
     const safe = mode === "pro" ? "pro" : "simple";
     document.documentElement.dataset.uiMode = safe;
@@ -161,9 +248,82 @@
     const [title, sub] = VIEW_META[viewName] || ["Dashboard", ""];
     $("view-title").textContent = title;
     $("view-subtitle").textContent = sub;
+    if (viewName === "benchmarks") refreshQuadrantChart();
   }
 
-  /* Automatic Human-Time Stopwatch */
+  /* Contextual ? Tooltip Popovers */
+  function bindTooltips() {
+    const pop = $("tip-popover");
+    const show = (btn) => {
+      const text = btn.dataset.tip;
+      if (!text) return;
+      pop.textContent = text;
+      pop.classList.remove("hidden");
+      const rect = btn.getBoundingClientRect();
+      const left = Math.min(window.innerWidth - 310, Math.max(12, rect.left - 20));
+      const top = rect.bottom + 8 + pop.offsetHeight > window.innerHeight ? rect.top - pop.offsetHeight - 8 : rect.bottom + 8;
+      pop.style.left = `${left}px`;
+      pop.style.top = `${Math.max(12, top)}px`;
+    };
+    const hide = () => pop.classList.add("hidden");
+    document.querySelectorAll(".tip-btn").forEach((btn) => {
+      btn.addEventListener("mouseenter", () => show(btn));
+      btn.addEventListener("focus", () => show(btn));
+      btn.addEventListener("mouseleave", hide);
+      btn.addEventListener("blur", hide);
+      btn.addEventListener("click", (e) => { e.stopPropagation(); show(btn); });
+    });
+    document.addEventListener("click", hide);
+  }
+
+  /* Interactive 4-Step Beginner Tutorial */
+  function renderTutorialStep() {
+    const step = TUTORIAL_STEPS[state.tutStep];
+    $("tut-step-badge").textContent = `Step ${state.tutStep + 1} of ${TUTORIAL_STEPS.length}`;
+    $("tut-title").textContent = step.title;
+    $("tut-body").textContent = step.body;
+    const ill = $("tut-illustration");
+    clear(ill);
+    ill.appendChild(buildIcon(step.icon));
+
+    const dots = $("tut-dots");
+    clear(dots);
+    TUTORIAL_STEPS.forEach((_, idx) => {
+      dots.appendChild(el("span", { class: `tut-dot${idx === state.tutStep ? " active" : ""}` }));
+    });
+    $("tut-prev").disabled = state.tutStep === 0;
+    $("tut-next").textContent = state.tutStep === TUTORIAL_STEPS.length - 1 ? "Get Started" : "Next";
+  }
+
+  function openTutorial() {
+    state.tutStep = 0;
+    renderTutorialStep();
+    $("tutorial-backdrop").classList.remove("hidden");
+  }
+
+  function closeTutorial() {
+    $("tutorial-backdrop").classList.add("hidden");
+    localStorage.setItem("ai_orch_seen_tutorial", "1");
+  }
+
+  /* 30-Second Guided Demo */
+  async function launchInteractiveDemo() {
+    try {
+      closeTutorial();
+      const res = await api("/api/demo", "POST", {});
+      state.activeRunId = res.state.run_id;
+      switchView("workspace");
+      await loadAll();
+      if (res.sample_output) {
+        $("ws-response-input").value = res.sample_output;
+      }
+      showToast("Demo ready! Click Import Attempt -> Run Verification -> Approve.");
+    } catch (err) {
+      showToast(`Demo error: ${err.message}`);
+    }
+  }
+
+  /* Stopwatch */
   function startStopwatch() {
     if (state.timerStartMs !== null) return;
     state.timerStartMs = Date.now();
@@ -187,18 +347,15 @@
   function updateStopwatchLabel() {
     if (state.timerStartMs === null) return;
     const sec = Math.floor((Date.now() - state.timerStartMs) / 1000);
-    const m = Math.floor(sec / 60);
-    const s = String(sec % 60).padStart(2, "0");
-    $("ws-stopwatch-label").textContent = `Timer: ${m}m ${s}s`;
+    $("ws-stopwatch-label").textContent = `Timer: ${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
   }
 
-  /* Stepper Animation */
+  /* Stepper */
   function updateStepper(status) {
     const steps = Array.from(document.querySelectorAll("#ws-stepper-steps .step"));
     const fill = $("ws-stepper-fill");
     fill.className = "stepper-fill";
     steps.forEach((s) => s.classList.remove("done", "current", "error"));
-
     const map = {
       awaiting_response: { idx: 0, pct: 18, cls: "" },
       escalated: { idx: 0, pct: 25, cls: "warn" },
@@ -212,25 +369,20 @@
     const cfg = map[status] || { idx: -1, pct: 0, cls: "" };
     fill.style.width = `${cfg.pct}%`;
     if (cfg.cls) fill.classList.add(cfg.cls);
-
     steps.forEach((stepEl, i) => {
-      if (status === "approved") {
-        stepEl.classList.add("done");
-      } else if (cfg.err === i) {
-        stepEl.classList.add("error");
-      } else if (i < cfg.idx) {
-        stepEl.classList.add("done");
-      } else if (i === cfg.idx) {
-        stepEl.classList.add("current");
-      }
+      if (status === "approved") stepEl.classList.add("done");
+      else if (cfg.err === i) stepEl.classList.add("error");
+      else if (i < cfg.idx) stepEl.classList.add("done");
+      else if (i === cfg.idx) stepEl.classList.add("current");
     });
   }
 
   /* Data Loading */
   function queryParams() {
-    const includeDemo = $("include-demo-toggle").checked ? "1" : "0";
-    const hourlyRate = Number($("hourly-rate").value || 25);
-    return { includeDemo, hourlyRate };
+    return {
+      includeDemo: $("include-demo-toggle").checked ? "1" : "0",
+      hourlyRate: Number($("hourly-rate").value || 25),
+    };
   }
 
   async function loadAll() {
@@ -252,18 +404,13 @@
       renderTaskSelectors();
       renderProviderSelectors();
       renderBenchmarks(ov.report);
-      renderPriors(priorsRes);
-      renderProviders(state.providers);
       renderDeliverables(state.runs);
       renderDoctor(docRes);
 
-      if (!state.activeRunId && state.runs.length > 0) {
-        state.activeRunId = state.runs[0].run_id;
-      }
-      if (state.activeRunId) {
-        await loadRunDetail(state.activeRunId);
-      }
+      if (!state.activeRunId && state.runs.length > 0) state.activeRunId = state.runs[0].run_id;
+      if (state.activeRunId) await loadRunDetail(state.activeRunId);
       await refreshWorkspaceRecommendations();
+      await refreshQuadrantChart();
     } catch (err) {
       showToast(`Load error: ${err.message}`);
     }
@@ -273,35 +420,50 @@
     const r = ov.report;
     const kpiWrap = $("overview-kpis");
     clear(kpiWrap);
+    const avoidedPct = Math.round((r.escalations_avoided_rate || 0) * 100);
     const kpis = [
-      ["Approved Runs", String(r.approved_runs), `${r.total_runs} tracked real/benchmark runs`],
-      ["First-Pass Rate", `${Math.round((r.first_pass_acceptance_rate || 0) * 100)}%`, `Acceptance ${Math.round((r.acceptance_rate || 0) * 100)}%`],
+      ["Approved Runs", String(r.approved_runs), `${r.total_runs} tracked real/benchmark runs`, "check"],
+      ["First-Pass Rate", `${Math.round((r.first_pass_acceptance_rate || 0) * 100)}%`, `Acceptance ${Math.round((r.acceptance_rate || 0) * 100)}%`, "trophy"],
       [
         "Cost / Approved",
         r.cost_per_approved_deliverable_usd != null ? `$${r.cost_per_approved_deliverable_usd.toFixed(2)}` : "—",
         `$${(r.total_api_cost_usd || 0).toFixed(3)} API + ${r.total_human_minutes || 0} min`,
+        "chart",
       ],
-      ["Active Queue", String(ov.counts.active), `${ov.counts.pending_human} awaiting human action`],
+      ["Green AI Efficiency", `${avoidedPct}%`, "Solved without frontier escalation", "leaf"],
     ];
-    for (const [label, val, sub] of kpis) {
+    for (const [label, val, sub, icoName] of kpis) {
       const c = el("div", { class: "kpi-card" });
-      c.append(
-        el("div", { class: "kpi-label" }, label),
-        el("div", { class: "kpi-value" }, val),
-        el("div", { class: "kpi-sub" }, sub)
-      );
+      const top = el("div", { class: "kpi-top" });
+      const ico = el("span", { class: "ico" });
+      ico.appendChild(buildIcon(icoName));
+      top.append(el("div", { class: "kpi-label" }, label), ico);
+      c.append(top, el("div", { class: "kpi-value" }, val), el("div", { class: "kpi-sub" }, sub));
       kpiWrap.appendChild(c);
     }
 
+    const empty = $("overview-empty");
+    const wrap = $("overview-table-wrap");
     const tbody = $("overview-runs-body");
     clear(tbody);
+
     if (!state.runs.length) {
-      const tr = el("tr");
-      const td = el("td", { colspan: "8", class: "muted" }, "No runs yet. Open Active Workspace to start from a recommended model.");
-      tr.appendChild(td);
-      tbody.appendChild(tr);
+      wrap.classList.add("hidden");
+      empty.classList.remove("hidden");
+      clear(empty);
+      empty.append(
+        buildIcon("sparkles"),
+        el("h4", {}, "Your workspace is ready"),
+        el("p", {}, "Try our 30-second interactive demo to see deterministic verification in action, or pick a Best-Quadrant model in Active Workspace.")
+      );
+      const demoBtn = el("button", { type: "button", class: "btn btn-primary" }, "Try 30-Second Demo");
+      demoBtn.addEventListener("click", launchInteractiveDemo);
+      empty.appendChild(demoBtn);
       return;
     }
+
+    empty.classList.add("hidden");
+    wrap.classList.remove("hidden");
     for (const run of state.runs) {
       const tr = el("tr");
       tr.append(
@@ -337,8 +499,7 @@
     const prev = sel.value;
     clear(sel);
     for (const t of state.tasks) {
-      const opt = el("option", { value: t.path }, `${t.spec.title} (${t.spec.domain})`);
-      sel.appendChild(opt);
+      sel.appendChild(el("option", { value: t.path }, `${t.spec.title} (${t.spec.domain})`));
     }
     if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
 
@@ -379,8 +540,9 @@
   }
 
   function renderProviderSelectors() {
-    for (const id of ["ws-new-worker", "tb-worker", "tb-escalation"]) {
+    for (const id of ["ws-new-worker", "tb-worker", "tb-escalation", "bm-suite-worker"]) {
       const sel = $(id);
+      if (!sel) continue;
       const prev = sel.value;
       clear(sel);
       for (const p of state.providers) {
@@ -388,13 +550,13 @@
       }
       if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
         sel.value = prev;
-      } else if (id === "tb-escalation" && state.providers.length > 1) {
-        sel.value = state.providers[1].id;
+      } else if (id === "tb-escalation" && state.providers.length > 2) {
+        sel.value = state.providers[2].id;
       }
     }
   }
 
-  /* Smart Model Recommender Strip */
+  /* Best-Quadrant Model Recommender Strip */
   async function refreshWorkspaceRecommendations() {
     const selectedPath = $("ws-new-task").value;
     const taskObj = state.tasks.find((t) => t.path === selectedPath);
@@ -403,41 +565,47 @@
     const { includeDemo, hourlyRate } = queryParams();
 
     const rec = await api(
-      `/api/recommendations?domain=${encodeURIComponent(domain)}&max_cost=${maxCost}&hourly_rate=${hourlyRate}&include_demo=${includeDemo}&top_k=3`
+      `/api/recommendations?domain=${encodeURIComponent(domain)}&max_cost=${maxCost}&hourly_rate=${hourlyRate}&include_demo=${includeDemo}&cost_tier=${encodeURIComponent(state.tierFilter)}&top_k=4`
     );
     state.recommendations = rec;
-    $("ws-rec-domain-badge").textContent = `domain: ${rec.domain} (${rec.domain_bucket})`;
-    $("ws-rec-meta").textContent = `Top 3 picks · priors as of ${rec.as_of} · local ledger overrides after ${rec.min_local_runs_for_override}+ real runs`;
+    $("ws-rec-meta").textContent = `Domain: ${rec.domain} · Best Quadrant Champion: ${rec.recommended_primary}`;
 
     const wrap = $("ws-rec-cards");
     clear(wrap);
     const currentWorker = $("ws-new-worker").value || rec.recommended_primary;
 
+    if (!rec.models.length) {
+      wrap.appendChild(el("p", { class: "muted" }, "No models match this cost tier filter. Switch to All."));
+      return;
+    }
+
     rec.models.forEach((m, idx) => {
-      const card = el("div", {
-        class: `rec-card${m.id === currentWorker ? " selected" : ""}`,
-      });
-      card.style.animationDelay = `${idx * 45}ms`;
+      const card = el("div", { class: `rec-card${m.id === currentWorker ? " selected" : ""}` });
+      card.style.animationDelay = `${idx * 40}ms`;
 
       const top = el("div", { class: "rec-card-top" });
-      top.append(
-        el("strong", {}, `#${idx + 1} ${m.label}`),
-        el("span", { class: m.rating_source === "local_verified" ? "badge badge-ok" : "badge badge-info" }, `${m.score}/100`)
-      );
+      const chip = el("div", { class: "brand-chip" });
+      const mono = el("span", { class: "monogram" }, (m.provider_brand || "AI").slice(0, 2).toUpperCase());
+      mono.style.background = m.brand_color || "#2563eb";
+      chip.append(mono, el("strong", {}, m.label));
+      top.append(chip, el("span", { class: quadrantBadgeClass(m.quadrant) }, `${m.quality_score}Q · ${m.efficiency_score}E`));
 
       const bar = el("div", { class: "rec-score-bar" });
-      const fill = el("div", { class: "rec-score-fill" });
-      fill.style.width = `${m.score}%`;
+      const fill = el("div", { class: `rec-score-fill${m.quadrant === "champion" ? " champ" : ""}` });
+      fill.style.width = `${m.quality_score}%`;
       bar.appendChild(fill);
 
       const pills = el("div", { class: "rec-pills" });
       pills.append(
+        el("span", { class: quadrantBadgeClass(m.quadrant) }, m.quadrant_label),
         el("span", { class: "badge" }, m.source_badge),
-        el("span", { class: "badge" }, m.cost_tier.replace("_", " ")),
-        el("span", { class: "badge" }, m.mode)
+        el("span", { class: "badge" }, m.reasoning_tier)
       );
 
-      card.append(top, bar, el("p", { class: "rec-reason" }, m.reason), pills);
+      card.append(top, bar, el("p", { class: "rec-reason" }, m.reason));
+      if (m.web_picker_hint) card.appendChild(el("p", { class: "rec-hint" }, m.web_picker_hint));
+      card.appendChild(pills);
+
       card.addEventListener("click", () => {
         $("ws-new-worker").value = m.id;
         wrap.querySelectorAll(".rec-card").forEach((c) => c.classList.remove("selected"));
@@ -446,6 +614,140 @@
       });
       wrap.appendChild(card);
     });
+  }
+
+  /* Interactive 4-Quadrant SVG Scatter Plot */
+  async function refreshQuadrantChart() {
+    const domain = $("bm-domain-select").value || "coding";
+    const { includeDemo, hourlyRate } = queryParams();
+    const rec = await api(
+      `/api/recommendations?domain=${encodeURIComponent(domain)}&max_cost=10&hourly_rate=${hourlyRate}&include_demo=${includeDemo}&top_k=20`
+    );
+
+    // Freshness guard update
+    const fBadge = $("freshness-badge");
+    const fNote = $("freshness-note");
+    if (rec.priors_stale) {
+      fBadge.className = "badge badge-warn";
+      fBadge.textContent = `Stale (${rec.prior_age_days}d)`;
+      fNote.textContent = `Cold-start priors are ${rec.prior_age_days} days old (as of ${rec.as_of}). Run our Benchmark Suite or refresh model_priors.json.`;
+    } else {
+      fBadge.className = "badge badge-ok";
+      fBadge.textContent = `Fresh (${rec.as_of})`;
+      fNote.textContent = `Priors dated ${rec.as_of} (${rec.prior_age_days ?? 0} days old). Automated monthly GitHub Action keeps this current.`;
+    }
+
+    // Populate 16-model catalog table with live quadrant labels
+    renderCatalogTable(rec.models);
+    if (state.priors) $("priors-json-editor").value = JSON.stringify(state.priors, null, 2);
+
+    const host = $("quadrant-svg-host");
+    const tip = $("quadrant-tooltip");
+    clear(host);
+
+    const W = 560;
+    const H = 340;
+    const pad = { l: 48, r: 20, t: 24, b: 36 };
+    const pw = W - pad.l - pad.r;
+    const ph = H - pad.t - pad.b;
+
+    const xScale = (eff) => pad.l + (Math.max(40, Math.min(100, eff)) - 40) / 60 * pw;
+    const yScale = (qual) => pad.t + (1 - (Math.max(65, Math.min(100, qual)) - 65) / 35) * ph;
+
+    const xSplit = xScale(rec.efficiency_threshold || 80);
+    const ySplit = yScale(rec.quality_threshold || 85);
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "4-Quadrant AI Benchmark Matrix" });
+
+    // Best Quadrant highlight (Top-Right: Champions)
+    svg.appendChild(svgEl("rect", {
+      x: xSplit, y: pad.t, width: pad.l + pw - xSplit, height: ySplit - pad.t,
+      fill: "#10b981", "fill-opacity": "0.10",
+    }));
+
+    // Split lines
+    svg.appendChild(svgEl("line", { x1: xSplit, y1: pad.t, x2: xSplit, y2: pad.t + ph, stroke: "#94a3b8", "stroke-dasharray": "4 4", "stroke-width": "1" }));
+    svg.appendChild(svgEl("line", { x1: pad.l, y1: ySplit, x2: pad.l + pw, y2: ySplit, stroke: "#94a3b8", "stroke-dasharray": "4 4", "stroke-width": "1" }));
+
+    // Quadrant Labels
+    const addLabel = (x, y, text, fill, anchor = "start") => {
+      const t = svgEl("text", { x, y, fill, "font-size": "10.5", "font-weight": "600", "text-anchor": anchor });
+      t.textContent = text;
+      svg.appendChild(t);
+    };
+    addLabel(pad.l + pw - 6, pad.t + 14, "BEST QUADRANT (CHAMPIONS)", "#059669", "end");
+    addLabel(pad.l + 6, pad.t + 14, "HEAVY HITTERS (ESCALATION)", "#2563eb", "start");
+    addLabel(pad.l + pw - 6, pad.t + ph - 8, "FAST DRAFTS", "#d97706", "end");
+    addLabel(pad.l + 6, pad.t + ph - 8, "LOW ROI", "#64748b", "start");
+
+    // Axes
+    addLabel(pad.l + pw / 2, H - 8, "Efficiency & Affordability (Higher = Faster / Cheaper / Local) ->", "#64748b", "middle");
+    const yLbl = svgEl("text", { x: 14, y: pad.t + ph / 2, fill: "#64748b", "font-size": "10.5", "font-weight": "600", "text-anchor": "middle", transform: `rotate(-90 14 ${pad.t + ph / 2})` });
+    yLbl.textContent = "Verified Quality Score ->";
+    svg.appendChild(yLbl);
+
+    // Plot model dots
+    for (const m of rec.models) {
+      const cx = xScale(m.efficiency_score);
+      const cy = yScale(m.quality_score);
+      const isChamp = m.id === rec.recommended_primary;
+      if (isChamp) {
+        svg.appendChild(svgEl("circle", { cx, cy, r: 12, fill: m.brand_color || "#059669", "fill-opacity": "0.22" }));
+      }
+      const dot = svgEl("circle", {
+        cx, cy, r: isChamp ? 7 : 5.5,
+        fill: m.brand_color || "#2563eb",
+        stroke: "#ffffff",
+        "stroke-width": "1.8",
+        class: "quadrant-dot",
+      });
+      dot.addEventListener("mouseenter", () => {
+        clear(tip);
+        tip.classList.remove("hidden");
+        tip.append(
+          el("strong", {}, m.label),
+          el("div", { class: "muted" }, `${m.quadrant_label}`),
+          el("div", { class: "mono" }, `Quality: ${m.quality_score} · Efficiency: ${m.efficiency_score}`),
+          el("div", { class: "muted" }, m.source_badge),
+          el("div", { class: "muted" }, m.web_picker_hint || "")
+        );
+      });
+      dot.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+      dot.addEventListener("click", () => {
+        $("ws-new-worker").value = m.id;
+        switchView("workspace");
+        refreshWorkspaceRecommendations();
+        showToast(`Selected ${m.label} from 4-Quadrant Matrix`);
+      });
+      svg.appendChild(dot);
+    }
+
+    host.appendChild(svg);
+    $("quadrant-caption").textContent = `Auto-Pick Primary: ${rec.recommended_primary} (${rec.recommended_primary_quadrant}) · Escalation: ${rec.recommended_escalation}`;
+  }
+
+  function renderCatalogTable(models) {
+    const tbody = $("priors-table-body");
+    clear(tbody);
+    for (const m of models) {
+      const r = m.ratings || {};
+      const tr = el("tr");
+      tr.append(
+        el("td", {}, m.label),
+        el("td", {}, (m.cost_tier || "").replace("_", " ")),
+        (() => {
+          const td = el("td");
+          td.appendChild(el("span", { class: quadrantBadgeClass(m.quadrant) }, m.quadrant_label));
+          return td;
+        })(),
+        el("td", { class: "mono" }, String(r.coding ?? "—")),
+        el("td", { class: "mono" }, String(r.quant_math ?? "—")),
+        el("td", { class: "mono" }, String(r.structured_json ?? "—")),
+        el("td", { class: "mono" }, String(r.writing_general ?? "—")),
+        el("td", { class: "mono" }, String(m.efficiency_score ?? "—"))
+      );
+      tbody.appendChild(tr);
+    }
   }
 
   /* Active Run Detail */
@@ -466,26 +768,28 @@
     $("ws-prompt-text").textContent = detail.prompt_text || "(No prompt available)";
     $("ws-author-worker").placeholder = st.active_worker;
 
-    // Provider link + Auto-Run visibility
+    // Show exact Web Picker Hint for active model
+    const priorEntry = (state.priors?.models || []).find((m) => m.id === st.active_worker);
+    const hintEl = $("ws-picker-hint");
+    if (priorEntry?.web_picker_hint) {
+      hintEl.textContent = `Model hint: ${priorEntry.web_picker_hint}`;
+      hintEl.classList.remove("hidden");
+    } else {
+      hintEl.classList.add("hidden");
+    }
+
     const prov = state.providers.find((p) => p.id === st.active_worker);
-    const link = $("btn-provider-link");
-    link.href = prov?.url || "https://chat.deepseek.com";
-    link.textContent = prov ? `Open ${prov.label}` : "Open Model";
+    $("btn-provider-link").href = prov?.url || "https://chat.deepseek.com";
+    $("btn-provider-label").textContent = prov ? `Open ${prov.label}` : "Open Model";
 
     const isAutomated = prov && prov.mode === "automated";
-    const canAutoRun = isAutomated && ["awaiting_response", "escalated"].includes(st.status);
-    $("btn-auto-run").classList.toggle("hidden", !canAutoRun);
+    $("btn-auto-run").classList.toggle("hidden", !(isAutomated && ["awaiting_response", "escalated"].includes(st.status)));
 
-    // Button states
-    const canImport = ["awaiting_response", "escalated"].includes(st.status);
-    const canVerify = st.status === "artifact_imported";
-    const canRepair = ["verification_failed", "blocked"].includes(st.status);
-    const canApprove = st.status === "verified";
-    $("btn-import-response").disabled = !canImport;
-    $("btn-verify").disabled = !canVerify;
-    $("btn-repair").disabled = !canRepair;
-    $("btn-transport-retry").disabled = !canRepair;
-    $("btn-approve").disabled = !canApprove;
+    $("btn-import-response").disabled = !["awaiting_response", "escalated"].includes(st.status);
+    $("btn-verify").disabled = st.status !== "artifact_imported";
+    $("btn-repair").disabled = !["verification_failed", "blocked"].includes(st.status);
+    $("btn-transport-retry").disabled = !["verification_failed", "blocked"].includes(st.status);
+    $("btn-approve").disabled = st.status !== "verified";
     $("btn-cancel-run").disabled = st.status === "approved" || st.status === "cancelled";
 
     const dlBtn = $("btn-download-approved");
@@ -496,11 +800,9 @@
       dlBtn.classList.add("hidden");
     }
 
-    // Artifact preview
     $("ws-artifact-hash").textContent = latest?.artifact_sha256 ? `SHA-256: ${latest.artifact_sha256}` : "SHA-256: —";
     $("ws-artifact-preview").textContent = detail.artifact_text || "No extracted artifact yet.";
 
-    // Verification checks
     const checksWrap = $("ws-checks-list");
     clear(checksWrap);
     const checks = latest?.checks || [];
@@ -511,9 +813,8 @@
         const item = el("div", { class: `check-item ${c.status}` });
         item.style.animationDelay = `${idx * 40}ms`;
         const head = el("div", { class: "check-head" });
-        const title = c.file_line ? `${c.name} (${c.file_line})` : c.name;
         head.append(
-          el("span", {}, title),
+          el("span", {}, c.file_line ? `${c.name} (${c.file_line})` : c.name),
           el("span", { class: c.status === "passed" ? "badge badge-ok" : c.status === "skipped" ? "badge badge-warn" : "badge badge-danger" }, c.status.toUpperCase())
         );
         item.append(head, el("p", { class: "check-msg" }, c.message));
@@ -524,7 +825,6 @@
       });
     }
 
-    // Attempts table
     const abody = $("ws-attempts-body");
     clear(abody);
     for (const a of st.attempts || []) {
@@ -550,7 +850,7 @@
 
     const workers = report.by_worker || [];
     if (!workers.length) {
-      chart.appendChild(el("p", { class: "muted" }, "Complete a real run to populate verified local model benchmarks."));
+      chart.appendChild(el("p", { class: "muted" }, "Run our Built-In Benchmark Suite or complete a real run to populate verified local metrics."));
       return;
     }
     for (const w of workers) {
@@ -574,44 +874,6 @@
         el("td", {}, String(w.human_minutes)),
         el("td", {}, `$${(w.api_cost_usd || 0).toFixed(4)}`),
         el("td", {}, w.cost_per_approved_usd != null ? `$${w.cost_per_approved_usd.toFixed(2)}` : "—")
-      );
-      tbody.appendChild(tr);
-    }
-  }
-
-  function renderPriors(catalog) {
-    if (!catalog) return;
-    $("priors-meta").textContent = `As of ${catalog.as_of || "unknown"} · ${catalog.source_note || ""}`;
-    $("priors-json-editor").value = JSON.stringify(catalog, null, 2);
-    const tbody = $("priors-table-body");
-    clear(tbody);
-    for (const m of catalog.models || []) {
-      const r = m.ratings || {};
-      const tr = el("tr");
-      tr.append(
-        el("td", {}, m.label || m.id),
-        el("td", {}, m.mode || "manual"),
-        el("td", {}, (m.cost_tier || "").replace("_", " ")),
-        el("td", { class: "mono" }, String(r.coding ?? "—")),
-        el("td", { class: "mono" }, String(r.quant_math ?? "—")),
-        el("td", { class: "mono" }, String(r.structured_json ?? "—")),
-        el("td", { class: "mono" }, String(r.writing_general ?? "—"))
-      );
-      tbody.appendChild(tr);
-    }
-  }
-
-  function renderProviders(providers) {
-    const tbody = $("providers-body");
-    clear(tbody);
-    for (const p of providers) {
-      const tr = el("tr");
-      tr.append(
-        el("td", { class: "mono" }, p.id),
-        el("td", {}, p.mode),
-        el("td", { class: "mono" }, p.base_url || p.url || "—"),
-        el("td", {}, `$${Number(p.input_price_per_m || 0).toFixed(2)}`),
-        el("td", {}, `$${Number(p.output_price_per_m || 0).toFixed(2)}`)
       );
       tbody.appendChild(tr);
     }
@@ -642,11 +904,7 @@
         el("td", {}, r.run_kind),
         el("td", { class: "mono" }, (r.approved_artifact_sha256 || "").slice(0, 12)),
         el("td", { class: "muted" }, r.updated_at_utc || ""),
-        (() => {
-          const td = el("td");
-          td.appendChild(dl);
-          return td;
-        })()
+        (() => { const td = el("td"); td.appendChild(dl); return td; })()
       );
       tbody.appendChild(tr);
     }
@@ -657,32 +915,24 @@
     clear(banner);
     const ok = Boolean(doc.sandbox?.available);
     banner.appendChild(
-      el(
-        "span",
-        {},
-        ok
-          ? `Docker sandbox available (${doc.sandbox.mode}).`
-          : doc.sandbox?.warning || "Docker not detected; Python verifiers run in isolated subprocess mode."
-      )
+      el("span", {}, ok ? `Docker sandbox available (${doc.sandbox.mode}).` : doc.sandbox?.warning || "Docker not detected; Python verifiers run in isolated subprocess mode.")
     );
     const tbody = $("doctor-table");
     clear(tbody);
-    const rows = [
+    for (const [k, v] of [
       ["Version", `v${doc.orchestrator_version}`],
       ["Python", doc.python_version],
       ["Platform", doc.platform],
       ["Runs Directory", `${doc.runs_dir} (${doc.storage_kb} KB)`],
       ["Git Available", String(doc.git_available)],
       ["Sandbox Mode", doc.sandbox?.mode || "subprocess"],
-    ];
-    for (const [k, v] of rows) {
+    ]) {
       const tr = el("tr");
       tr.append(el("th", {}, k), el("td", { class: "mono" }, v));
       tbody.appendChild(tr);
     }
   }
 
-  /* Task Builder Helpers */
   function buildTaskJsonFromForm() {
     return {
       task_id: $("tb-id").value.trim() || "custom-task-01",
@@ -693,8 +943,8 @@
       objective: $("tb-objective").value.trim() || "Produce verified output.",
       instructions: $("tb-instructions").value.trim() || "Follow acceptance criteria.",
       acceptance_criteria: $("tb-criteria").value.split("\n").map((s) => s.trim()).filter(Boolean),
-      default_worker: $("tb-worker").value || "manual_gui:deepseek-free",
-      escalation_worker: $("tb-escalation").value || "manual_gui:gemini-4-neon",
+      default_worker: $("tb-worker").value || "manual_gui:deepseek-v3",
+      escalation_worker: $("tb-escalation").value || "manual_gui:gemini-2.5-pro",
       budget: {
         max_retries: Number($("tb-retries").value || 2),
         max_cost_usd: Number($("tb-cost").value || 0),
@@ -709,7 +959,6 @@
     $("tb-json").value = JSON.stringify(buildTaskJsonFromForm(), null, 2);
   }
 
-  /* Live SSE Stream */
   function connectSse() {
     if (typeof EventSource === "undefined") return;
     if (state.sse) state.sse.close();
@@ -717,30 +966,48 @@
     state.sse = es;
     es.onopen = () => $("sse-dot").classList.add("live");
     es.onerror = () => $("sse-dot").classList.remove("live");
-    es.addEventListener("run_updated", () => {
-      loadAll();
-    });
-    es.addEventListener("priors_updated", () => {
-      loadAll();
-    });
+    es.addEventListener("run_updated", () => loadAll());
+    es.addEventListener("priors_updated", () => loadAll());
   }
 
-  /* Event Wiring */
   function bindEvents() {
-    document.querySelectorAll(".nav-btn").forEach((b) =>
-      b.addEventListener("click", () => switchView(b.dataset.view))
-    );
+    document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
     $("btn-go-workspace").addEventListener("click", () => switchView("workspace"));
+    $("btn-go-benchmarks").addEventListener("click", () => switchView("benchmarks"));
+    $("btn-try-demo").addEventListener("click", launchInteractiveDemo);
+    $("btn-open-tutorial").addEventListener("click", openTutorial);
+    $("tut-skip").addEventListener("click", closeTutorial);
+    $("tut-demo").addEventListener("click", launchInteractiveDemo);
+    $("tut-prev").addEventListener("click", () => { if (state.tutStep > 0) { state.tutStep--; renderTutorialStep(); } });
+    $("tut-next").addEventListener("click", () => {
+      if (state.tutStep < TUTORIAL_STEPS.length - 1) { state.tutStep++; renderTutorialStep(); }
+      else closeTutorial();
+    });
+
     $("mode-simple").addEventListener("click", () => applyUiMode("simple"));
     $("mode-pro").addEventListener("click", () => applyUiMode("pro"));
-    $("theme-toggle").addEventListener("click", () => {
-      applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
-    });
+    $("theme-toggle").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
     $("refresh-all").addEventListener("click", () => loadAll().then(() => showToast("Refreshed")));
     $("include-demo-toggle").addEventListener("change", loadAll);
     $("hourly-rate").addEventListener("change", loadAll);
+    $("bm-domain-select").addEventListener("change", refreshQuadrantChart);
 
-    // Keyboard shortcuts 1-5 (when not typing in an input/textarea)
+    document.querySelectorAll("#ws-tier-filters .pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.tierFilter = pill.dataset.tier || "all";
+        document.querySelectorAll("#ws-tier-filters .pill").forEach((p) => p.classList.toggle("active", p === pill));
+        refreshWorkspaceRecommendations();
+      });
+    });
+
+    $("btn-autopick-best").addEventListener("click", () => {
+      if (!state.recommendations) return;
+      const best = state.recommendations.recommended_primary;
+      $("ws-new-worker").value = best;
+      refreshWorkspaceRecommendations();
+      showToast(`Auto-picked Best Quadrant Champion: ${best}`);
+    });
+
     document.addEventListener("keydown", (ev) => {
       if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "")) return;
       const views = ["overview", "workspace", "tasks", "benchmarks", "deliverables"];
@@ -767,30 +1034,27 @@
         $("ws-response-input").value = "";
         showToast(`Started run ${state.activeRunId}`);
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-copy-prompt").addEventListener("click", async () => {
       const txt = $("ws-prompt-text").textContent || "";
       if (!txt) return;
-      try {
-        await navigator.clipboard.writeText(txt);
-      } catch {
-        // Fallback when clipboard API is unavailable
-      }
+      try { await navigator.clipboard.writeText(txt); } catch {}
       const btn = $("btn-copy-prompt");
+      const ico = $("ico-copy-prompt");
+      clear(ico);
+      ico.appendChild(buildIcon("check"));
       btn.classList.remove("btn-pulse");
       void btn.offsetWidth;
       btn.classList.add("btn-pulse");
+      setTimeout(() => { clear(ico); ico.appendChild(buildIcon("copy")); }, 1500);
       startStopwatch();
       showToast("Prompt copied — timer started");
     });
 
     $("btn-provider-link").addEventListener("click", () => startStopwatch());
 
-    // Drag and drop file import
     const dz = $("ws-dropzone");
     const fi = $("ws-file-input");
     dz.addEventListener("click", () => fi.click());
@@ -825,9 +1089,7 @@
         box.textContent = res.report.success
           ? `Ready (${res.report.mode_used}) · SHA-256 ${res.report.artifact_sha256.slice(0, 12)}${res.is_duplicate ? " [DUPLICATE]" : ""}`
           : `Extraction failed: ${res.report.error_message}`;
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-import-response").addEventListener("click", async () => {
@@ -841,11 +1103,9 @@
           author_worker: $("ws-author-worker").value.trim() || undefined,
         });
         $("ws-preview-box").classList.add("hidden");
-        showToast("Attempt imported — ready for verification");
+        showToast("Attempt imported — click Run Verification");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-verify").addEventListener("click", async () => {
@@ -856,9 +1116,7 @@
         });
         showToast(res.passed ? "All verification checks passed!" : "Verification failed — review checks");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-auto-run").addEventListener("click", async () => {
@@ -871,35 +1129,25 @@
         });
         showToast(`Auto-run finished: ${res.state.status}`);
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-repair").addEventListener("click", async () => {
       if (!state.activeRunId) return;
       try {
-        const res = await api(`/api/runs/${encodeURIComponent(state.activeRunId)}/repair`, "POST", {
-          transport_only: false,
-        });
+        const res = await api(`/api/runs/${encodeURIComponent(state.activeRunId)}/repair`, "POST", { transport_only: false });
         showToast(res.escalated ? `Escalated to ${res.state.active_worker}` : "Repair prompt generated");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-transport-retry").addEventListener("click", async () => {
       if (!state.activeRunId) return;
       try {
-        await api(`/api/runs/${encodeURIComponent(state.activeRunId)}/repair`, "POST", {
-          transport_only: true,
-        });
+        await api(`/api/runs/${encodeURIComponent(state.activeRunId)}/repair`, "POST", { transport_only: true });
         showToast("Transport retry prepared (no model retry consumed)");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-approve").addEventListener("click", async () => {
@@ -908,9 +1156,7 @@
         await api(`/api/runs/${encodeURIComponent(state.activeRunId)}/approve`, "POST", {});
         showToast("Deliverable approved with SHA-256 provenance!");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-cancel-run").addEventListener("click", async () => {
@@ -919,9 +1165,7 @@
         await api(`/api/runs/${encodeURIComponent(state.activeRunId)}/cancel`, "POST", {});
         showToast("Run cancelled");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-diff-latest").addEventListener("click", async () => {
@@ -942,12 +1186,22 @@
           else if (line.startsWith("@@")) cls += " diff-hunk";
           viewer.appendChild(el("div", { class: cls }, line || " "));
         }
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
-    // Task Builder
+    $("btn-run-bench-suite").addEventListener("click", async () => {
+      const worker = $("bm-suite-worker").value;
+      if (!worker) return;
+      try {
+        showToast(`Running 5-task Benchmark Suite for ${worker}...`);
+        const res = await api("/api/benchmark-suite", "POST", { workers: [worker], approve_spend: true });
+        const box = $("bm-suite-result");
+        box.classList.remove("hidden");
+        box.textContent = `Staged/completed ${res.runs.length} benchmark runs for ${worker}. Best Quadrant Champion: ${res.quadrant_summary.recommended_primary}.`;
+        await loadAll();
+      } catch (err) { showToast(err.message); }
+    });
+
     $("tb-template").addEventListener("change", (ev) => {
       const tpl = STARTER_TEMPLATES[ev.target.value];
       if (!tpl) return;
@@ -970,9 +1224,7 @@
         await api("/api/tasks", "POST", buildTaskJsonFromForm());
         showToast("Task specification saved!");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-tb-recommend").addEventListener("click", async () => {
@@ -983,32 +1235,24 @@
         $("tb-worker").value = rec.recommended_primary;
         $("tb-escalation").value = rec.recommended_escalation;
         syncTaskJsonPreview();
-        showToast(`Picked ${rec.recommended_primary} (escalation: ${rec.recommended_escalation})`);
-      } catch (err) {
-        showToast(err.message);
-      }
+        showToast(`Auto-picked Best Quadrant: ${rec.recommended_primary}`);
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-save-raw-json").addEventListener("click", async () => {
       try {
-        const parsed = JSON.parse($("tb-json").value);
-        await api("/api/tasks", "POST", parsed);
+        await api("/api/tasks", "POST", JSON.parse($("tb-json").value));
         showToast("Raw JSON task saved!");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("btn-save-priors").addEventListener("click", async () => {
       try {
-        const parsed = JSON.parse($("priors-json-editor").value);
-        await api("/api/priors", "POST", parsed);
+        await api("/api/priors", "POST", JSON.parse($("priors-json-editor").value));
         showToast("Benchmark priors updated!");
         await loadAll();
-      } catch (err) {
-        showToast(err.message);
-      }
+      } catch (err) { showToast(err.message); }
     });
 
     $("deliv-search").addEventListener("input", () => renderDeliverables(state.runs));
@@ -1019,10 +1263,15 @@
   }
 
   /* Boot */
+  hydrateIcons();
   applyTheme(localStorage.getItem("ai_orch_theme") || "light");
   applyUiMode(localStorage.getItem("ai_orch_ui_mode") || "simple");
   bindEvents();
+  bindTooltips();
   syncTaskJsonPreview();
   loadAll();
   connectSse();
+  if (!localStorage.getItem("ai_orch_seen_tutorial")) {
+    openTutorial();
+  }
 })();

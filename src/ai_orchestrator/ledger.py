@@ -160,6 +160,7 @@ def summarize_runs(
         "acceptance_rate": round(approved / total_runs, 4) if total_runs else 0.0,
         "average_attempts_per_run": round(total_attempts / total_runs, 2) if total_runs else 0.0,
         "escalation_rate": round(escalated_runs / total_runs, 4) if total_runs else 0.0,
+        "escalations_avoided_rate": round((total_runs - escalated_runs) / total_runs, 4) if total_runs else 0.0,
         "transport_failure_rate": round(total_transport_failures / total_attempts, 4)
         if total_attempts
         else 0.0,
@@ -188,6 +189,7 @@ def _empty_summary(hourly_rate: float, include_kinds: tuple[str, ...]) -> dict[s
         "acceptance_rate": 0.0,
         "average_attempts_per_run": 0.0,
         "escalation_rate": 0.0,
+        "escalations_avoided_rate": 0.0,
         "transport_failure_rate": 0.0,
         "implementation_failure_rate": 0.0,
         "total_api_cost_usd": 0.0,

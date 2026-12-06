@@ -12,33 +12,50 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-title-row">
-          <span class="brand-dot" id="sse-dot" title="Live event stream"></span>
-          <h1>ai-orchestrator</h1>
+          <span class="brand-mark" id="brand-mark" aria-hidden="true"></span>
+          <div>
+            <div class="brand-name-row">
+              <h1>ai-orchestrator</h1>
+              <span class="brand-dot" id="sse-dot" title="Live event stream"></span>
+            </div>
+            <p class="brand-sub">v0.4.0 · localhost only</p>
+          </div>
         </div>
-        <p class="brand-sub">v0.3.0 · localhost only</p>
       </div>
 
       <nav class="nav-list" aria-label="Primary navigation">
         <button type="button" class="nav-btn active" data-view="overview">
-          <span>Overview</span><kbd class="pro-only">1</kbd>
+          <span class="nav-label"><span class="ico" data-icon="grid"></span><span>Overview</span></span>
+          <kbd class="pro-only">1</kbd>
         </button>
         <button type="button" class="nav-btn" data-view="workspace">
-          <span>Active Workspace</span><kbd class="pro-only">2</kbd>
+          <span class="nav-label"><span class="ico" data-icon="play"></span><span>Active Workspace</span></span>
+          <kbd class="pro-only">2</kbd>
         </button>
         <button type="button" class="nav-btn" data-view="tasks">
-          <span>Task Builder</span><kbd class="pro-only">3</kbd>
+          <span class="nav-label"><span class="ico" data-icon="layers"></span><span>Task Builder</span></span>
+          <kbd class="pro-only">3</kbd>
         </button>
         <button type="button" class="nav-btn" data-view="benchmarks">
-          <span>Models &amp; Benchmarks</span><kbd class="pro-only">4</kbd>
+          <span class="nav-label"><span class="ico" data-icon="chart"></span><span>Benchmarks &amp; Quadrant</span></span>
+          <kbd class="pro-only">4</kbd>
         </button>
         <button type="button" class="nav-btn" data-view="deliverables">
-          <span>Deliverables &amp; Health</span><kbd class="pro-only">5</kbd>
+          <span class="nav-label"><span class="ico" data-icon="shield"></span><span>Deliverables &amp; Health</span></span>
+          <kbd class="pro-only">5</kbd>
         </button>
       </nav>
 
       <div class="sidebar-footer">
-        <button type="button" id="theme-toggle" class="btn btn-ghost btn-block">Toggle Dark / Light</button>
-        <button type="button" id="refresh-all" class="btn btn-ghost btn-block">Refresh Data</button>
+        <button type="button" id="btn-open-tutorial" class="btn btn-soft btn-block">
+          <span class="ico" data-icon="help"></span><span>Interactive Tutorial</span>
+        </button>
+        <button type="button" id="theme-toggle" class="btn btn-ghost btn-block">
+          <span class="ico" data-icon="theme"></span><span>Dark / Light</span>
+        </button>
+        <button type="button" id="refresh-all" class="btn btn-ghost btn-block">
+          <span class="ico" data-icon="refresh"></span><span>Refresh</span>
+        </button>
       </div>
     </aside>
 
@@ -46,7 +63,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <h2 id="view-title">Overview</h2>
-          <p id="view-subtitle" class="muted">Verification-first orchestration with benchmark-guided model routing.</p>
+          <p id="view-subtitle" class="muted">Verification-first AI orchestration with our own 4-Quadrant benchmark.</p>
         </div>
         <div class="topbar-right">
           <div class="mode-switch" role="group" aria-label="Interface complexity mode">
@@ -67,17 +84,36 @@
       <main class="content">
         <!-- VIEW 1: OVERVIEW -->
         <section id="view-overview" class="view active">
+          <div class="hero-strip">
+            <div class="hero-copy">
+              <span class="badge badge-ok">Verification-First · Zero Dependencies</span>
+              <h3>Never trust unverified AI output again.</h3>
+              <p class="muted">Pick a task, let our 4-Quadrant Benchmark pick the best model, verify the answer automatically, and download a proven artifact.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="btn-try-demo">
+                <span class="ico" data-icon="sparkles"></span><span>Try 30-Second Demo</span>
+              </button>
+              <button type="button" class="btn btn-ghost" id="btn-go-workspace">
+                <span class="ico" data-icon="play"></span><span>Open Workspace</span>
+              </button>
+            </div>
+          </div>
+
           <div id="overview-kpis" class="kpi-grid"></div>
 
           <div class="card">
             <div class="card-head">
               <div>
-                <h3>Quick Start &amp; Recent Runs</h3>
-                <p class="muted">Pick a starter task or resume an active run in one click.</p>
+                <h3>Recent Runs</h3>
+                <p class="muted">Resume any in-progress run or inspect verified provenance.</p>
               </div>
-              <button type="button" class="btn btn-primary" id="btn-go-workspace">Open Active Workspace</button>
+              <button type="button" class="btn btn-ghost" id="btn-go-benchmarks">
+                <span class="ico" data-icon="chart"></span><span>View 4-Quadrant Matrix</span>
+              </button>
             </div>
-            <div class="table-wrap">
+            <div id="overview-empty" class="empty-state hidden"></div>
+            <div class="table-wrap" id="overview-table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -99,7 +135,6 @@
 
         <!-- VIEW 2: ACTIVE WORKSPACE -->
         <section id="view-workspace" class="view">
-          <!-- Guided Start / Run Selector -->
           <div class="card compact-card">
             <div class="workspace-launch-bar">
               <label class="field">
@@ -111,7 +146,7 @@
                 <select id="ws-new-task"></select>
               </label>
               <label class="field">
-                <span>Model / Worker</span>
+                <span>Selected Model</span>
                 <select id="ws-new-worker"></select>
               </label>
               <label class="field pro-only">
@@ -122,19 +157,31 @@
                   <option value="demo">demo</option>
                 </select>
               </label>
-              <div class="launch-actions">
-                <button type="button" class="btn btn-primary" id="btn-start-run">Start Run</button>
+              <div class="launch-actions btn-row">
+                <button type="button" class="btn btn-soft" id="btn-autopick-best" title="Pick top model from the Best Quadrant">
+                  <span class="ico" data-icon="trophy"></span><span>Auto-Pick</span>
+                </button>
+                <button type="button" class="btn btn-primary" id="btn-start-run">
+                  <span class="ico" data-icon="play"></span><span>Start Run</span>
+                </button>
               </div>
             </div>
 
             <!-- Smart Model Recommender Strip -->
             <div class="recommender-strip" id="ws-rec-strip">
               <div class="rec-header">
-                <div>
-                  <strong>Recommended Models</strong>
-                  <span class="muted" id="ws-rec-meta">Ranked by dated benchmark priors + your verified local runs</span>
+                <div class="title-with-tip">
+                  <strong>Best-Quadrant Model Picker</strong>
+                  <button type="button" class="tip-btn" data-tip="Models are ranked into 4 quadrants by Quality vs. Efficiency. Auto-Pick always chooses from the Top-Right Best Quadrant (Champions) first, using your own verified runs once you have 3+.">?</button>
+                  <span class="muted" id="ws-rec-meta">Ranked by our 4-Quadrant Benchmark</span>
                 </div>
-                <span class="badge badge-info" id="ws-rec-domain-badge">domain: general</span>
+                <div class="filter-pills" id="ws-tier-filters" role="group" aria-label="Filter models by cost tier">
+                  <button type="button" class="pill active" data-tier="all">All</button>
+                  <button type="button" class="pill" data-tier="free_web">Free Web</button>
+                  <button type="button" class="pill" data-tier="subscription">Subscription</button>
+                  <button type="button" class="pill" data-tier="local_free">Local Private</button>
+                  <button type="button" class="pill" data-tier="low_cost_api">API</button>
+                </div>
               </div>
               <div class="rec-cards" id="ws-rec-cards"></div>
             </div>
@@ -157,28 +204,35 @@
           <div class="next-banner" id="ws-next-banner">
             <div class="next-banner-text">
               <span class="badge" id="ws-status-pill">idle</span>
-              <span id="ws-next-text">Select a task above and click Start Run to begin.</span>
+              <span id="ws-next-text">Select a task above and click Start Run (or Try 30-Second Demo on Overview).</span>
             </div>
-            <div class="stopwatch-chip" id="ws-stopwatch-chip" title="Automatic human-time tracker">
+            <div class="stopwatch-chip" id="ws-stopwatch-chip">
               <span class="stopwatch-dot" id="ws-stopwatch-dot"></span>
               <span id="ws-stopwatch-label">Timer: 0m 00s</span>
+              <button type="button" class="tip-btn" data-tip="Starts automatically when you copy a prompt or open a model, so your true Cost-per-Approved-Deliverable includes your time accurately.">?</button>
             </div>
           </div>
 
-          <!-- Two-Column Workspace -->
           <div class="workspace-grid">
-            <!-- Left Column: Prompt + Import -->
+            <!-- Left Column -->
             <div class="stack">
               <div class="card">
                 <div class="card-head">
                   <div>
                     <h3>1. Send Prompt to Model</h3>
                     <p class="muted" id="ws-meta-line">No active run selected.</p>
+                    <p class="hint-line hidden" id="ws-picker-hint"></p>
                   </div>
                   <div class="btn-row">
-                    <button type="button" class="btn btn-primary" id="btn-copy-prompt">Copy Prompt</button>
-                    <a class="btn btn-ghost" id="btn-provider-link" href="https://chat.deepseek.com" target="_blank" rel="noopener noreferrer">Open Model</a>
-                    <button type="button" class="btn btn-accent hidden" id="btn-auto-run">Auto-Run &amp; Escalate</button>
+                    <button type="button" class="btn btn-primary" id="btn-copy-prompt">
+                      <span class="ico" id="ico-copy-prompt" data-icon="copy"></span><span>Copy Prompt</span>
+                    </button>
+                    <a class="btn btn-ghost" id="btn-provider-link" href="https://chat.deepseek.com" target="_blank" rel="noopener noreferrer">
+                      <span class="ico" data-icon="external"></span><span id="btn-provider-label">Open Model</span>
+                    </a>
+                    <button type="button" class="btn btn-accent hidden" id="btn-auto-run">
+                      <span class="ico" data-icon="sparkles"></span><span>Auto-Run &amp; Escalate</span>
+                    </button>
                   </div>
                 </div>
                 <pre class="code-box" id="ws-prompt-text">Start or select a run to view the compiled worker prompt.</pre>
@@ -186,14 +240,15 @@
 
               <div class="card">
                 <div class="card-head">
-                  <div>
+                  <div class="title-with-tip">
                     <h3>2. Import Model Response</h3>
-                    <p class="muted">Never auto-executed on import. Paste text or drop a downloaded file.</p>
+                    <button type="button" class="tip-btn" data-tip="Imported responses are never executed automatically. We safely extract code/JSON, fix Windows/Markdown formatting bugs, and check for duplicates first.">?</button>
                   </div>
                 </div>
 
                 <div class="dropzone" id="ws-dropzone" tabindex="0">
                   <input type="file" id="ws-file-input" accept=".py,.json,.md,.txt,.sql" class="hidden" />
+                  <span class="ico ico-lg" data-icon="upload"></span>
                   <p><strong>Drop a file here</strong> or click to browse (.py, .json, .md, .txt, .sql)</p>
                 </div>
 
@@ -216,8 +271,8 @@
                       <input type="number" id="ws-human-min" value="1.5" min="0" step="0.1" />
                     </label>
                     <label class="field">
-                      <span>Attributed Author Worker</span>
-                      <input type="text" id="ws-author-worker" placeholder="Auto-filled from active worker" />
+                      <span>Attributed Author Model</span>
+                      <input type="text" id="ws-author-worker" placeholder="Auto-filled from active model" />
                     </label>
                   </div>
                 </details>
@@ -226,18 +281,20 @@
 
                 <div class="btn-row">
                   <button type="button" class="btn btn-ghost pro-only" id="btn-preview-extract">Preview Extraction</button>
-                  <button type="button" class="btn btn-primary" id="btn-import-response">Import Attempt</button>
+                  <button type="button" class="btn btn-primary" id="btn-import-response">
+                    <span class="ico" data-icon="upload"></span><span>Import Attempt</span>
+                  </button>
                 </div>
               </div>
             </div>
 
-            <!-- Right Column: Verification + Approval + Diff -->
+            <!-- Right Column -->
             <div class="stack">
               <div class="card">
                 <div class="card-head">
-                  <div>
+                  <div class="title-with-tip">
                     <h3>3. Deterministic Verification</h3>
-                    <p class="muted">Runs syntax, safety, and domain test checks before you approve.</p>
+                    <button type="button" class="tip-btn" data-tip="Runs real syntax checks, safety rules, and unit/math/SQL tests against the AI's output. Only passing outputs can be approved.">?</button>
                   </div>
                   <div class="btn-row">
                     <select id="ws-sandbox-mode" class="compact-select pro-only" aria-label="Sandbox mode">
@@ -245,7 +302,9 @@
                       <option value="docker">Docker container (isolated)</option>
                       <option value="auto">Auto (Docker if available)</option>
                     </select>
-                    <button type="button" class="btn btn-primary" id="btn-verify">Run Verification</button>
+                    <button type="button" class="btn btn-primary" id="btn-verify">
+                      <span class="ico" data-icon="shield"></span><span>Run Verification</span>
+                    </button>
                   </div>
                 </div>
 
@@ -256,8 +315,12 @@
                 <div class="action-bar">
                   <button type="button" class="btn btn-warn" id="btn-repair">Repair / Escalate</button>
                   <button type="button" class="btn btn-ghost pro-only" id="btn-transport-retry">Retry Transport Only</button>
-                  <button type="button" class="btn btn-ok" id="btn-approve">Approve Deliverable</button>
-                  <a class="btn btn-ok hidden" id="btn-download-approved" href="#">Download Approved</a>
+                  <button type="button" class="btn btn-ok" id="btn-approve">
+                    <span class="ico" data-icon="check"></span><span>Approve Deliverable</span>
+                  </button>
+                  <a class="btn btn-ok hidden" id="btn-download-approved" href="#">
+                    <span class="ico" data-icon="download"></span><span>Download Approved</span>
+                  </a>
                   <button type="button" class="btn btn-danger-ghost pro-only" id="btn-cancel-run">Cancel</button>
                 </div>
               </div>
@@ -307,7 +370,7 @@
               <div class="card-head">
                 <div>
                   <h3>Create Task Specification</h3>
-                  <p class="muted">Start from a universal template or define your own verifiable task.</p>
+                  <p class="muted">Start from a proven template or author your own verifiable task.</p>
                 </div>
                 <select id="tb-template" class="compact-select" aria-label="Starter template">
                   <option value="">Load starter template...</option>
@@ -365,11 +428,11 @@
                   <textarea id="tb-criteria" rows="3" required placeholder="Must pass all unit tests&#10;No external dependencies"></textarea>
                 </label>
                 <label class="field">
-                  <span>Default Worker</span>
+                  <span>Default Model</span>
                   <select id="tb-worker"></select>
                 </label>
                 <label class="field">
-                  <span>Escalation Worker</span>
+                  <span>Escalation Model</span>
                   <select id="tb-escalation"></select>
                 </label>
                 <label class="field pro-only">
@@ -381,7 +444,9 @@
                   <input type="number" id="tb-cost" value="0.0" min="0" step="0.05" />
                 </label>
                 <div class="span-2 btn-row">
-                  <button type="button" class="btn btn-ghost" id="btn-tb-recommend">Auto-Pick Best Model</button>
+                  <button type="button" class="btn btn-soft" id="btn-tb-recommend">
+                    <span class="ico" data-icon="trophy"></span><span>Auto-Pick Best Quadrant</span>
+                  </button>
                   <button type="submit" class="btn btn-primary" id="btn-save-task">Save Task Specification</button>
                 </div>
               </form>
@@ -392,7 +457,7 @@
                 <div class="card-head">
                   <div>
                     <h3>Existing Tasks</h3>
-                    <p class="muted">Click any task to launch a run immediately.</p>
+                    <p class="muted">Click Use to open any task in Active Workspace.</p>
                   </div>
                 </div>
                 <div class="table-wrap">
@@ -425,12 +490,69 @@
           </div>
         </section>
 
-        <!-- VIEW 4: MODELS & BENCHMARKS -->
+        <!-- VIEW 4: BENCHMARKS & 4-QUADRANT MATRIX -->
         <section id="view-benchmarks" class="view">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <div class="title-with-tip">
+                  <h3>4-Quadrant AI Benchmark Matrix</h3>
+                  <button type="button" class="tip-btn" data-tip="Top-Right (Emerald) is the Best Quadrant: high verified quality + high cost/speed efficiency. Click any dot to select that model for your next run.">?</button>
+                </div>
+                <select id="bm-domain-select" class="compact-select" aria-label="Benchmark domain">
+                  <option value="coding">Domain: Coding &amp; SQL</option>
+                  <option value="quant_finance">Domain: Math &amp; Quant</option>
+                  <option value="json">Domain: Structured JSON</option>
+                  <option value="general">Domain: General Writing</option>
+                </select>
+              </div>
+              <div class="quadrant-wrap">
+                <div id="quadrant-svg-host" class="quadrant-svg-host"></div>
+                <div id="quadrant-tooltip" class="quadrant-tooltip hidden"></div>
+              </div>
+              <p class="muted" id="quadrant-caption">Click any model dot to select it. Top-Right = Best Quadrant (Champions).</p>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-head">
+                  <div class="title-with-tip">
+                    <h3>Run Our Built-In Benchmark Suite</h3>
+                    <button type="button" class="tip-btn" data-tip="Runs our 5 deterministic tasks (Python, SQL, JSON, Microeconomics, Quant) against your chosen model so your own verified scores populate the 4-Quadrant chart.">?</button>
+                  </div>
+                </div>
+                <p class="muted">Measure any model on our standardized 5-task suite (`ai-orch-bench-v1`). Automated API/Ollama models run hands-free; manual web models stage all 5 benchmark tasks cleanly.</p>
+                <div class="form-row">
+                  <label class="field">
+                    <span>Model to Benchmark</span>
+                    <select id="bm-suite-worker"></select>
+                  </label>
+                  <div class="launch-actions">
+                    <button type="button" class="btn btn-primary btn-block" id="btn-run-bench-suite">
+                      <span class="ico" data-icon="trophy"></span><span>Run Benchmark Suite</span>
+                    </button>
+                  </div>
+                </div>
+                <div id="bm-suite-result" class="preview-box hidden"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>Sustainability &amp; Freshness Guard</h3>
+                    <p class="muted" id="freshness-note">Checking benchmark prior age...</p>
+                  </div>
+                  <span class="badge badge-ok" id="freshness-badge">Fresh</span>
+                </div>
+                <p class="muted">Automated monthly GitHub Actions PRs keep cold-start priors current without scraping from your desktop. Once a model has 3+ local runs, your real verified ledger automatically takes over.</p>
+              </div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head">
               <div>
-                <h3>Model &amp; Workflow Benchmarks</h3>
+                <h3>Verified Local Benchmark Ledger</h3>
                 <p class="muted" id="bm-filter-note">Demo and test runs excluded by default for contamination-free metrics.</p>
               </div>
             </div>
@@ -439,7 +561,7 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Attributed Worker</th>
+                    <th>Attributed Model</th>
                     <th>Runs</th>
                     <th>Approved</th>
                     <th>First-Pass</th>
@@ -458,24 +580,23 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h3>Benchmark Priors Catalog (Editable)</h3>
-                <p class="muted" id="priors-meta">Cold-start ratings automatically overridden once a worker has 3+ verified local runs.</p>
+                <h3>16-Model Catalog &amp; Editable Priors</h3>
+                <p class="muted" id="priors-meta">Cold-start ratings automatically overridden after 3+ verified local runs.</p>
               </div>
-              <div class="btn-row">
-                <button type="button" class="btn btn-primary" id="btn-save-priors">Save Priors Catalog</button>
-              </div>
+              <button type="button" class="btn btn-primary pro-only" id="btn-save-priors">Save Priors JSON</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th>Model</th>
-                    <th>Mode</th>
                     <th>Tier</th>
+                    <th>Quadrant</th>
                     <th>Coding</th>
-                    <th>Quant/Math</th>
+                    <th>Math/Quant</th>
                     <th>JSON</th>
                     <th>General</th>
+                    <th>Efficiency</th>
                   </tr>
                 </thead>
                 <tbody id="priors-table-body"></tbody>
@@ -485,29 +606,6 @@
               <summary>Edit Raw model_priors.json</summary>
               <textarea id="priors-json-editor" class="code-textarea" rows="10"></textarea>
             </details>
-          </div>
-
-          <div class="card pro-only">
-            <div class="card-head">
-              <div>
-                <h3>Configured Providers &amp; Adapters</h3>
-                <p class="muted">User-configured endpoints and rates (no fabricated live quotas).</p>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Provider ID</th>
-                    <th>Mode</th>
-                    <th>Endpoint / URL</th>
-                    <th>In $/1M</th>
-                    <th>Out $/1M</th>
-                  </tr>
-                </thead>
-                <tbody id="providers-body"></tbody>
-              </table>
-            </div>
           </div>
         </section>
 
@@ -543,9 +641,11 @@
             <div class="card-head">
               <div>
                 <h3>System Health &amp; Sandbox Diagnostics</h3>
-                <p class="muted">Local environment, storage usage, and container isolation check.</p>
+                <p class="muted">Local environment, storage usage, and Docker isolation status.</p>
               </div>
-              <button type="button" class="btn btn-ghost" id="btn-doctor-recheck">Re-check</button>
+              <button type="button" class="btn btn-ghost" id="btn-doctor-recheck">
+                <span class="ico" data-icon="refresh"></span><span>Re-check</span>
+              </button>
             </div>
             <div id="doctor-banner" class="next-banner"></div>
             <div class="table-wrap">
@@ -559,6 +659,29 @@
     </div>
   </div>
 
+  <!-- Interactive 4-Step Beginner Tutorial Modal -->
+  <div id="tutorial-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tut-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="badge badge-info" id="tut-step-badge">Step 1 of 4</span>
+        <button type="button" class="btn btn-ghost" id="tut-skip">Skip</button>
+      </div>
+      <div class="modal-illustration" id="tut-illustration"></div>
+      <h3 id="tut-title">Welcome to ai-orchestrator</h3>
+      <p id="tut-body" class="muted"></p>
+      <div class="tut-dots" id="tut-dots"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="tut-prev">Back</button>
+        <div class="btn-row">
+          <button type="button" class="btn btn-soft" id="tut-demo">Try 30-Second Demo</button>
+          <button type="button" class="btn btn-primary" id="tut-next">Next</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contextual Tooltip Popover -->
+  <div id="tip-popover" class="tip-popover hidden" role="tooltip"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/static/app.js" defer></script>
 </body>

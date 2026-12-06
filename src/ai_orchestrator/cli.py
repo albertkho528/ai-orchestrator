@@ -273,6 +273,25 @@ def cmd_auto_run(args: argparse.Namespace) -> int:
     return 0 if st["status"] in {"verified", "approved"} else 1
 
 
+
+def cmd_bench(args: argparse.Namespace) -> int:
+    eng = _engine(args)
+    workers = [w.strip() for w in args.workers.split(",") if w.strip()]
+    res = eng.run_benchmark_suite(
+        workers=workers,
+        sandbox_mode=args.sandbox,
+        approve_spend=bool(args.approve_spend),
+    )
+    lines = [
+        f"ai-orchestrator Benchmark Suite ({res['suite_version']}) across {len(workers)} model(s) x {res['tasks_count']} tasks:",
+        f"Best Quadrant Champion: {res['quadrant_summary']['recommended_primary']} ({res['quadrant_summary']['recommended_primary_quadrant']})",
+    ]
+    for r in res["runs"]:
+        lines.append(f"  - {r['run_id']} | {r['worker']} | {r['task_id']} -> {r['status']} ({r['mode']})")
+    _out(res, args.json, lines)
+    return 0
+
+
 def cmd_dashboard(args: argparse.Namespace) -> int:
     from ai_orchestrator.dashboard import serve_dashboard
 
@@ -419,6 +438,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--auto-approve", action="store_true")
     p_auto.add_argument("--max-steps", type=int, default=6)
     p_auto.set_defaults(func=cmd_auto_run)
+
+    p_bench = sub.add_parser("bench", help="Run our built-in ai-orchestrator Benchmark Suite across models.")
+    p_bench.add_argument("--workers", required=True, help="Comma-separated worker IDs to benchmark.")
+    p_bench.add_argument("--sandbox", default="subprocess", choices=["subprocess", "docker", "auto"])
+    p_bench.add_argument("--approve-spend", action="store_true")
+    p_bench.set_defaults(func=cmd_bench)
 
     return parser
 

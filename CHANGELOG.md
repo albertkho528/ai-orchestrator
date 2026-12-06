@@ -7,6 +7,15 @@ All notable changes to `ai-orchestrator` are documented here following [Keep a C
 
 - Track changes here until the next verified prototype milestone.
 =======
+## [0.4.0] - 2026-12-06
+
+### Added
+- **Built-In `ai-orchestrator` Benchmark Suite & 4-Quadrant Matrix (`bench` CLI + `/api/benchmark-suite` + interactive SVG scatter plot):** Classifies models into 4 quadrants (**Best Quadrant / Champions**, **Heavy Hitters / Escalation**, **Fast Drafts**, **Low ROI**). Auto-Pick always selects from the Best Quadrant first, seamlessly upgrading from dated priors to your own verified runs.
+- **16-Model Specific Multi-Tier Catalog (`model_priors.json` & `DEFAULT_PROVIDERS`):** Exact model identities (`DeepSeek-R1`, `DeepSeek-V3`, `Google Gemini 2.5 Pro`, `Gemini 2.5 Flash`, `Anthropic Claude 3.7 Sonnet`, `Claude 3.5 Haiku`, `OpenAI o3`, `o4-mini`, `GPT-4o`, `Qwen 2.5 Coder 32B`, `Mistral Codestral`, `Kimi Web Auto-Routed`, `Ollama Qwen2.5-Coder 14B/7B`) with cost-tier filter pills, brand monograms, and exact Web Picker Hints.
+- **Beginner Onboarding System:** 4-step interactive tutorial modal on first launch (replayable anytime), **30-Second Interactive Demo** button (`/api/demo`), and contextual `?` info tooltips across every workflow concept.
+- **Perfectionist Visual Polish:** Crisp 1.5px-stroke inline SVG icon library, copy-to-checkmark morph animation, minimalist empty-state SVG art, elevated dark/light surface tokens, and Green AI `escalations_avoided_rate` KPI.
+- **Sustainability Automation:** Monthly GitHub Actions workflow (`.github/workflows/benchmark-refresh.yml`) + `scripts/refresh_benchmarks.py` and in-app 45-day prior freshness guard.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added

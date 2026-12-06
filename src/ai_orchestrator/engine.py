@@ -885,7 +885,8 @@ class OrchestratorEngine:
         hourly_rate: float = 25.0,
         include_kinds: tuple[str, ...] = ("real", "benchmark"),
         prefer_automated: bool = False,
-        top_k: int = 8,
+        cost_tier_filter: str = "all",
+        top_k: int = 16,
     ) -> dict[str, Any]:
         return recommend_models(
             runs_dir=self.runs_dir,
@@ -894,5 +895,102 @@ class OrchestratorEngine:
             hourly_rate=hourly_rate,
             include_kinds=include_kinds,
             prefer_automated=prefer_automated,
+            cost_tier_filter=cost_tier_filter,
             top_k=top_k,
         )
+
+    def start_interactive_demo(self) -> dict[str, Any]:
+        """Create a safe 30-second guided demo run with pre-loaded sample output for beginners."""
+        candidates = [
+            self.workspace_root / "examples" / "python_unit_test_task",
+            self.workspace_root / "examples" / "sql_query_validation",
+            self.workspace_root / "examples" / "microecon_cobb_douglas",
+        ]
+        chosen = next((c for c in candidates if (c / "task.json").exists()), None)
+        if chosen is None:
+            raise OrchestratorError("No built-in example task found for interactive demo.")
+        rid = f"demo-tour-{int(time.time())}"
+        prep = self.prepare_run(
+            task_path=chosen / "task.json",
+            run_id=rid,
+            worker="manual_gui:deepseek-v3",
+            run_kind="demo",
+        )
+        sample_file = chosen / "sample_worker_output.txt"
+        sample_output = sample_file.read_text(encoding="utf-8") if sample_file.exists() else ""
+        prep["sample_output"] = sample_output
+        return prep
+
+    def run_benchmark_suite(
+        self,
+        workers: list[str],
+        task_paths: list[Path] | None = None,
+        sandbox_mode: str = "subprocess",
+        approve_spend: bool = False,
+        adapter_factory: Callable[[str, dict[str, Any] | None], Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run our standardized ai-orchestrator Benchmark Suite across one or more models."""
+        if not workers:
+            raise ValueError("Provide at least one worker ID to benchmark.")
+        if task_paths is None:
+            ex_dir = self.workspace_root / "examples"
+            task_paths = sorted(ex_dir.glob("*/task.json")) if ex_dir.exists() else []
+        if not task_paths:
+            raise OrchestratorError("No benchmark task.json files found under examples/.")
+
+        ts = int(time.time())
+        results: list[dict[str, Any]] = []
+        for w_idx, worker_id in enumerate(workers):
+            provider = self._find_provider(worker_id)
+            is_auto = adapter_factory is not None or bool(provider and provider.get("mode") == "automated")
+            for t_idx, tpath in enumerate(task_paths):
+                spec = self.load_spec(tpath)
+                rid = f"bench-{spec.task_id[:14]}-{w_idx + 1}-{t_idx + 1}-{ts}"
+                self.prepare_run(task_path=tpath, run_id=rid, worker=worker_id, run_kind="benchmark")
+                if is_auto:
+                    out = self.auto_run(
+                        run_id=rid,
+                        sandbox_mode=sandbox_mode,
+                        approve_spend=approve_spend,
+                        auto_approve=True,
+                        adapter_factory=adapter_factory,
+                    )
+                    st = out["state"]
+                    results.append(
+                        {
+                            "run_id": rid,
+                            "worker": worker_id,
+                            "task_id": spec.task_id,
+                            "domain": spec.domain,
+                            "mode": "automated",
+                            "status": st["status"],
+                            "attempts": len(st["attempts"]),
+                        }
+                    )
+                else:
+                    results.append(
+                        {
+                            "run_id": rid,
+                            "worker": worker_id,
+                            "task_id": spec.task_id,
+                            "domain": spec.domain,
+                            "mode": "manual_staged",
+                            "status": "awaiting_response",
+                            "attempts": 1,
+                        }
+                    )
+
+        report = self.get_report(include_kinds=("real", "benchmark"))
+        rec = self.get_recommendations(domain="coding", include_kinds=("real", "benchmark"))
+        return {
+            "suite_version": "ai-orch-bench-v1",
+            "tasks_count": len(task_paths),
+            "workers": workers,
+            "runs": results,
+            "report": report,
+            "quadrant_summary": {
+                "recommended_primary": rec["recommended_primary"],
+                "recommended_primary_quadrant": rec["recommended_primary_quadrant"],
+                "recommended_escalation": rec["recommended_escalation"],
+            },
+        }

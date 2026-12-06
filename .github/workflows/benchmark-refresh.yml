@@ -1,0 +1,43 @@
+name: Benchmark Catalog Refresh
+
+on:
+  schedule:
+    # Runs on the 1st of every month at 09:00 UTC
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh-priors:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Refresh benchmark catalog metadata
+        run: python3 scripts/refresh_benchmarks.py --fetch-openrouter
+
+      - name: Run full test suite
+        env:
+          PYTHONPATH: src
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Create Pull Request if catalog updated
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "chore(benchmarks): monthly refresh of model_priors.json"
+          title: "chore(benchmarks): Monthly AI benchmark catalog refresh"
+          body: |
+            Automated monthly sustainability refresh for `src/ai_orchestrator/data/model_priors.json`.
+            - Verified full schema and all `unittest` checks pass.
+            - Review any new frontier/local model releases before merging.
+          branch: automation/monthly-benchmark-refresh
+          delete-branch: true
