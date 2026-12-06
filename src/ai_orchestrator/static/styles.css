@@ -611,3 +611,36 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+
+/* Quick Task Creator & Full-Width Task Cards (Zero Horizontal Scroll) */
+.quick-form { display: flex; flex-direction: column; gap: 14px; }
+.quick-row { display: flex; flex-direction: column; gap: 8px; }
+.drawer-grid { margin-top: 12px; }
+.auto-preview-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.task-list { display: flex; flex-direction: column; gap: 8px; }
+.task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.task-row:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.task-row-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.task-row-title { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+.task-row-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

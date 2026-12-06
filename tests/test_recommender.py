@@ -70,5 +70,14 @@ class RecommenderTests(unittest.TestCase):
             self.assertEqual(reloaded["as_of"], "2026-12-06")
 
 
+    def test_max_quality_goal_picks_highest_quality_model(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runs_dir = Path(tmp) / "runs"
+            rec = recommend_models(runs_dir=runs_dir, domain="coding", max_cost_usd=0.0, goal="max_quality")
+            self.assertEqual(rec["goal"], "max_quality")
+            # Claude 3.7 Sonnet (96) or Gemini 2.5 Pro (95) should lead without budget penalty
+            self.assertIn(rec["recommended_primary"], {"manual_gui:claude-3.7-sonnet", "manual_gui:gemini-2.5-pro"})
+
+
 if __name__ == "__main__":
     unittest.main()

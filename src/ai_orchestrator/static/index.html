@@ -18,7 +18,7 @@
               <h1>ai-orchestrator</h1>
               <span class="brand-dot" id="sse-dot" title="Live event stream"></span>
             </div>
-            <p class="brand-sub">v0.4.0 · localhost only</p>
+            <p class="brand-sub">v0.4.1 · localhost only</p>
           </div>
         </div>
       </div>
@@ -369,11 +369,11 @@
             <div class="card">
               <div class="card-head">
                 <div>
-                  <h3>Create Task Specification</h3>
-                  <p class="muted">Start from a proven template or author your own verifiable task.</p>
+                  <h3>Quick Task Creator</h3>
+                  <p class="muted">Describe what you want in 1 sentence. We auto-fill specs, checks, and the best model.</p>
                 </div>
                 <select id="tb-template" class="compact-select" aria-label="Starter template">
-                  <option value="">Load starter template...</option>
+                  <option value="">Or load starter pack...</option>
                   <option value="python_unit">Python Unit-Tested Module</option>
                   <option value="sql_validation">SQL Query Validation</option>
                   <option value="json_extraction">JSON Schema Extraction</option>
@@ -383,72 +383,116 @@
                 </select>
               </div>
 
-              <form id="tb-form" class="form-grid">
+              <form id="tb-form" class="quick-form">
                 <label class="field">
-                  <span>Task ID</span>
-                  <input type="text" id="tb-id" required placeholder="e.g. invoice-json-01" />
+                  <span>What do you want the AI to build or solve?</span>
+                  <textarea id="tb-quick-prompt" rows="4" placeholder="Example: Build a Python script that cleans my monthly Stripe CSV and flags duplicate invoices..."></textarea>
                 </label>
-                <label class="field">
-                  <span>Domain</span>
-                  <select id="tb-domain">
-                    <option value="coding">coding</option>
-                    <option value="sql">sql</option>
-                    <option value="json">json</option>
-                    <option value="quant_finance">quant_finance</option>
-                    <option value="microeconomics">microeconomics</option>
-                    <option value="general">general</option>
-                  </select>
-                </label>
-                <label class="field span-2">
-                  <span>Title</span>
-                  <input type="text" id="tb-title" required placeholder="Human-readable task title" />
-                </label>
-                <label class="field">
-                  <span>Output Format</span>
-                  <select id="tb-format">
-                    <option value="python_module">python_module</option>
-                    <option value="json">json</option>
-                    <option value="markdown">markdown</option>
-                  </select>
-                </label>
-                <label class="field">
-                  <span>Output Filename</span>
-                  <input type="text" id="tb-filename" required placeholder="solution.py" />
-                </label>
-                <label class="field span-2">
-                  <span>Objective</span>
-                  <input type="text" id="tb-objective" required placeholder="What exact outcome must the model produce?" />
-                </label>
-                <label class="field span-2">
-                  <span>Instructions</span>
-                  <textarea id="tb-instructions" rows="4" required placeholder="Step-by-step instructions for the AI model..."></textarea>
-                </label>
-                <label class="field span-2">
-                  <span>Acceptance Criteria (one per line)</span>
-                  <textarea id="tb-criteria" rows="3" required placeholder="Must pass all unit tests&#10;No external dependencies"></textarea>
-                </label>
-                <label class="field">
-                  <span>Default Model</span>
-                  <select id="tb-worker"></select>
-                </label>
-                <label class="field">
-                  <span>Escalation Model</span>
-                  <select id="tb-escalation"></select>
-                </label>
-                <label class="field pro-only">
-                  <span>Max Implementation Retries</span>
-                  <input type="number" id="tb-retries" value="2" min="0" max="10" />
-                </label>
-                <label class="field pro-only">
-                  <span>Max API Cost (USD)</span>
-                  <input type="number" id="tb-cost" value="0.0" min="0" step="0.05" />
-                </label>
-                <div class="span-2 btn-row">
-                  <button type="button" class="btn btn-soft" id="btn-tb-recommend">
-                    <span class="ico" data-icon="trophy"></span><span>Auto-Pick Best Quadrant</span>
-                  </button>
-                  <button type="submit" class="btn btn-primary" id="btn-save-task">Save Task Specification</button>
+
+                <div class="quick-row">
+                  <div class="field">
+                    <span>Output Type</span>
+                    <div class="filter-pills" id="tb-type-pills" role="group" aria-label="Output type">
+                      <button type="button" class="pill active" data-type="auto">Auto-Detect</button>
+                      <button type="button" class="pill" data-type="coding">Python Code</button>
+                      <button type="button" class="pill" data-type="sql">SQL</button>
+                      <button type="button" class="pill" data-type="json">JSON</button>
+                      <button type="button" class="pill" data-type="quant_finance">Math / Quant</button>
+                      <button type="button" class="pill" data-type="general">Document</button>
+                    </div>
+                  </div>
                 </div>
+
+                <div class="quick-row">
+                  <div class="field">
+                    <div class="title-with-tip">
+                      <span>Optimization Goal</span>
+                      <button type="button" class="tip-btn" data-tip="Maximize Output picks the highest-quality model (including frontier/paid models) for the strongest first-pass result. Balanced picks the top Best-Quadrant Champion. Free/Local restricts to $0 options.">?</button>
+                    </div>
+                    <div class="filter-pills" id="tb-goal-pills" role="group" aria-label="Optimization goal">
+                      <button type="button" class="pill active" data-goal="max_quality">Maximize Output (Best Quality)</button>
+                      <button type="button" class="pill" data-goal="balanced">Balanced (Best Quadrant)</button>
+                      <button type="button" class="pill" data-goal="free_only">Free / Local Only</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="auto-preview-strip" id="tb-auto-summary">
+                  <span class="badge badge-ok" id="tb-picked-badge">Auto-Model: loading...</span>
+                  <span class="muted" id="tb-auto-meta">ID, filename, and verification rules will be generated automatically.</span>
+                </div>
+
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary" id="btn-quick-launch">
+                    <span class="ico" data-icon="sparkles"></span><span>Create &amp; Start Run</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost" id="btn-save-task-only">Save Only</button>
+                </div>
+
+                <details class="advanced-drawer" id="tb-customize-drawer">
+                  <summary>Customize Details (Optional — auto-filled if left blank)</summary>
+                  <div class="form-grid drawer-grid">
+                    <label class="field">
+                      <span>Task ID</span>
+                      <input type="text" id="tb-id" placeholder="auto-generated-from-prompt" />
+                    </label>
+                    <label class="field">
+                      <span>Domain</span>
+                      <select id="tb-domain">
+                        <option value="coding">coding</option>
+                        <option value="sql">sql</option>
+                        <option value="json">json</option>
+                        <option value="quant_finance">quant_finance</option>
+                        <option value="microeconomics">microeconomics</option>
+                        <option value="general">general</option>
+                      </select>
+                    </label>
+                    <label class="field span-2">
+                      <span>Title</span>
+                      <input type="text" id="tb-title" placeholder="Auto-generated title" />
+                    </label>
+                    <label class="field">
+                      <span>Output Format</span>
+                      <select id="tb-format">
+                        <option value="python_module">python_module</option>
+                        <option value="json">json</option>
+                        <option value="markdown">markdown</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Output Filename</span>
+                      <input type="text" id="tb-filename" placeholder="solution.py" />
+                    </label>
+                    <label class="field span-2">
+                      <span>Objective</span>
+                      <input type="text" id="tb-objective" placeholder="Auto-derived from your request" />
+                    </label>
+                    <label class="field span-2">
+                      <span>Detailed Instructions</span>
+                      <textarea id="tb-instructions" rows="3" placeholder="Optional extra instructions..."></textarea>
+                    </label>
+                    <label class="field span-2">
+                      <span>Acceptance Criteria (one per line)</span>
+                      <textarea id="tb-criteria" rows="3" placeholder="Auto-filled based on output type"></textarea>
+                    </label>
+                    <label class="field">
+                      <span>Default Model</span>
+                      <select id="tb-worker"></select>
+                    </label>
+                    <label class="field">
+                      <span>Escalation Model</span>
+                      <select id="tb-escalation"></select>
+                    </label>
+                    <label class="field">
+                      <span>Max Retries</span>
+                      <input type="number" id="tb-retries" value="2" min="0" max="10" />
+                    </label>
+                    <label class="field">
+                      <span>Max API Cost (USD)</span>
+                      <input type="number" id="tb-cost" value="0.50" min="0" step="0.05" />
+                    </label>
+                  </div>
+                </details>
               </form>
             </div>
 
@@ -456,24 +500,11 @@
               <div class="card">
                 <div class="card-head">
                   <div>
-                    <h3>Existing Tasks</h3>
-                    <p class="muted">Click Use to open any task in Active Workspace.</p>
+                    <h3>Ready-to-Run Tasks</h3>
+                    <p class="muted">Click Launch to start any task immediately in Active Workspace.</p>
                   </div>
                 </div>
-                <div class="table-wrap">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>Task ID</th>
-                        <th>Domain</th>
-                        <th>Format</th>
-                        <th>Default Model</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody id="tb-existing-body"></tbody>
-                  </table>
-                </div>
+                <div id="tb-existing-list" class="task-list"></div>
               </div>
 
               <div class="card pro-only">

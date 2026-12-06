@@ -16,6 +16,8 @@
     activeDetail: null,
     recommendations: null,
     tierFilter: "all",
+    quickType: "auto",
+    quickGoal: "max_quality",
     timerStartMs: null,
     timerHandle: null,
     sse: null,
@@ -411,6 +413,7 @@
       if (state.activeRunId) await loadRunDetail(state.activeRunId);
       await refreshWorkspaceRecommendations();
       await refreshQuadrantChart();
+      await refreshQuickModelPreview();
     } catch (err) {
       showToast(`Load error: ${err.message}`);
     }
@@ -514,28 +517,31 @@
       if (state.activeRunId) runSel.value = state.activeRunId;
     }
 
-    const tbody = $("tb-existing-body");
-    clear(tbody);
-    for (const t of state.tasks) {
-      const tr = el("tr");
-      tr.append(
-        el("td", { class: "mono" }, t.spec.task_id),
-        el("td", {}, t.spec.domain),
-        el("td", {}, t.spec.output_format),
-        el("td", {}, t.spec.default_worker),
-        (() => {
-          const td = el("td");
-          const b = el("button", { type: "button", class: "btn btn-ghost" }, "Use");
-          b.addEventListener("click", () => {
-            $("ws-new-task").value = t.path;
-            switchView("workspace");
-            refreshWorkspaceRecommendations();
-          });
-          td.appendChild(b);
-          return td;
-        })()
-      );
-      tbody.appendChild(tr);
+    const listWrap = $("tb-existing-list");
+    if (listWrap) {
+      clear(listWrap);
+      for (const t of state.tasks) {
+        const prov = state.providers.find((p) => p.id === t.spec.default_worker);
+        const modelLabel = prov ? prov.label : t.spec.default_worker.replace(/^[^:]+:/, "");
+        const row = el("div", { class: "task-row" });
+        const info = el("div", { class: "task-row-info" });
+        const meta = el("div", { class: "task-row-meta" });
+        meta.append(
+          el("span", { class: "badge badge-info" }, t.spec.domain),
+          el("span", { class: "badge" }, t.spec.output_format),
+          el("span", { class: "muted" }, modelLabel)
+        );
+        info.append(el("div", { class: "task-row-title" }, t.spec.title || t.spec.task_id), meta);
+
+        const launchBtn = el("button", { type: "button", class: "btn btn-soft" }, "Launch");
+        launchBtn.addEventListener("click", () => {
+          $("ws-new-task").value = t.path;
+          switchView("workspace");
+          refreshWorkspaceRecommendations();
+        });
+        row.append(info, launchBtn);
+        listWrap.appendChild(row);
+      }
     }
   }
 
@@ -933,26 +939,88 @@
     }
   }
 
+  function inferDomainAndFormat(promptText, chosenType) {
+    if (chosenType && chosenType !== "auto") {
+      if (chosenType === "sql") return { domain: "sql", format: "markdown", ext: ".sql" };
+      if (chosenType === "json") return { domain: "json", format: "json", ext: ".json" };
+      if (chosenType === "quant_finance") return { domain: "quant_finance", format: "python_module", ext: ".py" };
+      if (chosenType === "general") return { domain: "general", format: "markdown", ext: ".md" };
+      return { domain: "coding", format: "python_module", ext: ".py" };
+    }
+    const low = (promptText || "").toLowerCase();
+    if (/\b(sql|sqlite|postgres|select |query|cohort|table)\b/.test(low)) return { domain: "sql", format: "markdown", ext: ".sql" };
+    if (/\b(json|schema|extract|invoice|payload|api response)\b/.test(low)) return { domain: "json", format: "json", ext: ".json" };
+    if (/\b(backtest|sharpe|cobb|douglas|quant|portfolio|math|equation|finance)\b/.test(low)) return { domain: "quant_finance", format: "python_module", ext: ".py" };
+    if (/\b(memo|brief|essay|report|blog|article|markdown|summary|email)\b/.test(low)) return { domain: "general", format: "markdown", ext: ".md" };
+    return { domain: "coding", format: "python_module", ext: ".py" };
+  }
+
+  function slugify(text) {
+    return (text || "task").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 28) || "quick_task";
+  }
+
+  function defaultCriteriaFor(domain, format) {
+    if (format === "json") return ["Strict RFC 8259 valid JSON", "Includes all requested fields with accurate values"];
+    if (domain === "sql") return ["Valid read-only SELECT SQL query", "Matches requested aggregations and filters"];
+    if (format === "python_module") return ["Clean, runnable Python 3.11+ syntax", "No unsafe eval/exec/network calls", "Handles edge cases cleanly"];
+    return ["Clear, structured, complete Markdown output", "Directly answers the objective without filler"];
+  }
+
   function buildTaskJsonFromForm() {
+    const quickPrompt = ($("tb-quick-prompt")?.value || "").trim();
+    const inferred = inferDomainAndFormat(quickPrompt, state.quickType);
+    const domain = $("tb-customize-drawer")?.open ? $("tb-domain").value : inferred.domain;
+    const format = $("tb-customize-drawer")?.open ? $("tb-format").value : inferred.format;
+    const ext = format === "json" ? ".json" : format === "python_module" ? ".py" : domain === "sql" ? ".sql" : ".md";
+    const shortTitle = quickPrompt ? quickPrompt.split(/[.!?
+]/)[0].trim().slice(0, 64) : "Custom Task";
+    const slug = slugify(shortTitle);
+    const maxCost = state.quickGoal === "free_only" ? 0.0 : Number($("tb-cost").value || 0.5);
+    const rawCriteria = $("tb-criteria").value.split("\n").map((s) => s.trim()).filter(Boolean);
+
+    const verifiers = [];
+    if (format === "python_module") {
+      verifiers.push({ kind: "regex_absent", name: "no_unsafe_calls", params: { pattern: "\\b(eval|exec|subprocess)\\b" } });
+    } else if (domain === "sql") {
+      verifiers.push({ kind: "regex_absent", name: "read_only_sql_guard", params: { pattern: "\\b(DROP|DELETE|UPDATE|INSERT|ALTER)\\b" } });
+    }
+
     return {
-      task_id: $("tb-id").value.trim() || "custom-task-01",
-      domain: $("tb-domain").value,
-      title: $("tb-title").value.trim() || "Custom Task",
-      output_format: $("tb-format").value,
-      output_filename: $("tb-filename").value.trim() || "output.py",
-      objective: $("tb-objective").value.trim() || "Produce verified output.",
-      instructions: $("tb-instructions").value.trim() || "Follow acceptance criteria.",
-      acceptance_criteria: $("tb-criteria").value.split("\n").map((s) => s.trim()).filter(Boolean),
-      default_worker: $("tb-worker").value || "manual_gui:deepseek-v3",
-      escalation_worker: $("tb-escalation").value || "manual_gui:gemini-2.5-pro",
+      task_id: $("tb-id").value.trim() || `${slug}_v1`,
+      domain,
+      title: $("tb-title").value.trim() || shortTitle,
+      output_format: format,
+      output_filename: $("tb-filename").value.trim() || `${slug}${ext}`,
+      objective: $("tb-objective").value.trim() || quickPrompt || "Produce a verified high-quality deliverable.",
+      instructions: $("tb-instructions").value.trim() || quickPrompt || "Follow all acceptance criteria with maximum accuracy.",
+      acceptance_criteria: rawCriteria.length ? rawCriteria : defaultCriteriaFor(domain, format),
+      default_worker: $("tb-worker").value || "manual_gui:claude-3.7-sonnet",
+      escalation_worker: $("tb-escalation").value || "manual_gui:openai-o3",
       budget: {
         max_retries: Number($("tb-retries").value || 2),
-        max_cost_usd: Number($("tb-cost").value || 0),
-        require_approval_above_usd: 0.05,
+        max_cost_usd: maxCost,
+        require_approval_above_usd: state.quickGoal === "max_quality" ? 0.5 : 0.05,
         max_human_minutes: 30.0,
       },
-      verifiers: [],
+      verifiers,
     };
+  }
+
+  async function refreshQuickModelPreview() {
+    try {
+      const quickPrompt = ($("tb-quick-prompt")?.value || "").trim();
+      const inferred = inferDomainAndFormat(quickPrompt, state.quickType);
+      const maxCost = state.quickGoal === "free_only" ? 0 : 1.0;
+      const rec = await api(`/api/recommendations?domain=${encodeURIComponent(inferred.domain)}&max_cost=${maxCost}&goal=${encodeURIComponent(state.quickGoal)}&top_k=3`);
+      if ($("tb-worker")) $("tb-worker").value = rec.recommended_primary;
+      if ($("tb-escalation")) $("tb-escalation").value = rec.recommended_escalation;
+      const primaryObj = rec.models.find((m) => m.id === rec.recommended_primary) || rec.models[0];
+      const badge = $("tb-picked-badge");
+      if (badge && primaryObj) badge.textContent = `Auto-Model: ${primaryObj.label} (${primaryObj.quality_score}Q)`;
+      const meta = $("tb-auto-meta");
+      if (meta) meta.textContent = `Detected: ${inferred.domain} (${inferred.format}) · Escalation: ${rec.recommended_escalation}`;
+      syncTaskJsonPreview();
+    } catch {}
   }
 
   function syncTaskJsonPreview() {
@@ -1205,6 +1273,7 @@
     $("tb-template").addEventListener("change", (ev) => {
       const tpl = STARTER_TEMPLATES[ev.target.value];
       if (!tpl) return;
+      $("tb-quick-prompt").value = `${tpl.title}: ${tpl.objective} ${tpl.instructions}`;
       $("tb-id").value = tpl.task_id;
       $("tb-domain").value = tpl.domain;
       $("tb-title").value = tpl.title;
@@ -1213,29 +1282,52 @@
       $("tb-objective").value = tpl.objective;
       $("tb-instructions").value = tpl.instructions;
       $("tb-criteria").value = tpl.acceptance_criteria.join("\n");
-      syncTaskJsonPreview();
-      showToast(`Loaded template: ${tpl.title}`);
+      refreshQuickModelPreview();
+      showToast(`Loaded starter pack: ${tpl.title}`);
     });
 
+    document.querySelectorAll("#tb-type-pills .pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.quickType = pill.dataset.type || "auto";
+        document.querySelectorAll("#tb-type-pills .pill").forEach((p) => p.classList.toggle("active", p === pill));
+        refreshQuickModelPreview();
+      });
+    });
+
+    document.querySelectorAll("#tb-goal-pills .pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        state.quickGoal = pill.dataset.goal || "max_quality";
+        document.querySelectorAll("#tb-goal-pills .pill").forEach((p) => p.classList.toggle("active", p === pill));
+        refreshQuickModelPreview();
+      });
+    });
+
+    $("tb-quick-prompt").addEventListener("input", () => refreshQuickModelPreview());
     $("tb-form").addEventListener("input", syncTaskJsonPreview);
+
     $("tb-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       try {
-        await api("/api/tasks", "POST", buildTaskJsonFromForm());
-        showToast("Task specification saved!");
+        const spec = buildTaskJsonFromForm();
+        const saved = await api("/api/tasks", "POST", spec);
+        const started = await api("/api/runs", "POST", {
+          task_path: saved.path,
+          worker: spec.default_worker,
+          run_kind: "real",
+        });
+        state.activeRunId = started.state.run_id;
+        $("ws-response-input").value = "";
+        switchView("workspace");
+        showToast(`Created & started ${spec.title} with ${spec.default_worker}`);
         await loadAll();
       } catch (err) { showToast(err.message); }
     });
 
-    $("btn-tb-recommend").addEventListener("click", async () => {
+    $("btn-save-task-only").addEventListener("click", async () => {
       try {
-        const domain = $("tb-domain").value;
-        const maxCost = Number($("tb-cost").value || 0);
-        const rec = await api(`/api/recommendations?domain=${encodeURIComponent(domain)}&max_cost=${maxCost}&top_k=3`);
-        $("tb-worker").value = rec.recommended_primary;
-        $("tb-escalation").value = rec.recommended_escalation;
-        syncTaskJsonPreview();
-        showToast(`Auto-picked Best Quadrant: ${rec.recommended_primary}`);
+        await api("/api/tasks", "POST", buildTaskJsonFromForm());
+        showToast("Task saved to Ready-to-Run list!");
+        await loadAll();
       } catch (err) { showToast(err.message); }
     });
 

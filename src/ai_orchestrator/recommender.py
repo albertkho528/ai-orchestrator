@@ -139,6 +139,7 @@ def recommend_models(
     include_kinds: tuple[str, ...] = ("real", "benchmark"),
     prefer_automated: bool = False,
     cost_tier_filter: str = "all",
+    goal: str = "balanced",
     top_k: int = 16,
 ) -> dict[str, Any]:
     """Rank models into 4 Quadrants using dated public priors blended with our own verified benchmark/real ledger."""
@@ -168,7 +169,7 @@ def recommend_models(
         prior_quality = float(ratings.get(bucket, ratings.get("writing_general", 75.0)))
         prior_efficiency = float(model.get("efficiency_prior", 85.0))
         mode = str(model.get("mode", "manual"))
-        requires_budget = max_cost_usd <= 0.0 and cost_tier not in FREE_COST_TIERS
+        requires_budget = (goal == "free_only" or (goal == "balanced" and max_cost_usd <= 0.0)) and cost_tier not in FREE_COST_TIERS
 
         local_stat = local_by_worker.get(model_id)
         local_runs = int(local_stat["runs"]) if local_stat else 0
@@ -200,9 +201,13 @@ def recommend_models(
         efficiency = round(max(0.0, min(100.0, efficiency)), 1)
         quadrant, quadrant_label = classify_quadrant(quality, efficiency)
 
-        # Composite score favoring the Best Quadrant (Champions)
-        quadrant_bonus = 12.0 if quadrant == "champion" else (4.0 if quadrant == "heavy_hitter" else 0.0)
-        rank_score = (quality * 0.65) + (efficiency * 0.35) + quadrant_bonus
+        # Composite score tailored to user's optimization goal
+        if goal == "max_quality":
+            quadrant_bonus = 8.0 if quadrant in {"champion", "heavy_hitter"} else 0.0
+            rank_score = (quality * 0.88) + (efficiency * 0.12) + quadrant_bonus
+        else:
+            quadrant_bonus = 12.0 if quadrant == "champion" else (4.0 if quadrant == "heavy_hitter" else 0.0)
+            rank_score = (quality * 0.65) + (efficiency * 0.35) + quadrant_bonus
         if requires_budget:
             rank_score -= 18.0
         if prefer_automated and mode == "automated":
@@ -252,9 +257,13 @@ def recommend_models(
     ranked.sort(key=lambda item: (item["rank_score"], item["quality_score"]), reverse=True)
     top_models = ranked[:top_k]
 
-    # Auto-pick primary strictly from Best Quadrant (Champions) eligible under budget if available
-    champions = [m for m in ranked if m["quadrant"] == "champion" and not m["requires_budget"]]
-    primary = champions[0] if champions else (top_models[0] if top_models else None)
+    # Auto-pick primary: max_quality picks highest overall quality (Champion or Heavy Hitter); balanced picks Best Quadrant Champion
+    if goal == "max_quality":
+        eligible = [m for m in ranked if m["quadrant"] in {"champion", "heavy_hitter"}]
+        primary = eligible[0] if eligible else (top_models[0] if top_models else None)
+    else:
+        champions = [m for m in ranked if m["quadrant"] == "champion" and not m["requires_budget"]]
+        primary = champions[0] if champions else (top_models[0] if top_models else None)
 
     # Auto-pick escalation from highest quality Heavy Hitter or next-highest quality model
     heavy = sorted(
@@ -266,6 +275,7 @@ def recommend_models(
 
     return {
         "domain": domain,
+        "goal": goal,
         "domain_bucket": bucket,
         "as_of": as_of,
         "prior_age_days": age_days,

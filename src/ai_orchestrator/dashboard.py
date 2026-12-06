@@ -214,6 +214,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 include_demo = qs.get("include_demo", ["0"])[0] in {"1", "true", "yes"}
                 prefer_auto = qs.get("prefer_automated", ["0"])[0] in {"1", "true", "yes"}
                 cost_tier = qs.get("cost_tier", ["all"])[0]
+                goal = qs.get("goal", ["balanced"])[0]
                 top_k = int(qs.get("top_k", ["16"])[0])
                 kinds = tuple(VALID_RUN_KINDS) if include_demo else ("real", "benchmark")
                 rec = eng.get_recommendations(
@@ -223,6 +224,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                     include_kinds=kinds,
                     prefer_automated=prefer_auto,
                     cost_tier_filter=cost_tier,
+                    goal=goal,
                     top_k=top_k,
                 )
                 self._send_json(HTTPStatus.OK, rec)
@@ -403,7 +405,7 @@ def serve_dashboard(
     server = create_server(runs_dir=runs_dir, host=host, port=port)
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
-    print(f"ai-orchestrator v0.4.0 dashboard running at {url}")
+    print(f"ai-orchestrator v0.4.1 dashboard running at {url}")
     print("Bound strictly to localhost with per-session CSRF + strict CSP. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()

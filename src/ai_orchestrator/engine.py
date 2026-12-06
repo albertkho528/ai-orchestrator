@@ -886,6 +886,7 @@ class OrchestratorEngine:
         include_kinds: tuple[str, ...] = ("real", "benchmark"),
         prefer_automated: bool = False,
         cost_tier_filter: str = "all",
+        goal: str = "balanced",
         top_k: int = 16,
     ) -> dict[str, Any]:
         return recommend_models(
@@ -896,6 +897,7 @@ class OrchestratorEngine:
             include_kinds=include_kinds,
             prefer_automated=prefer_automated,
             cost_tier_filter=cost_tier_filter,
+            goal=goal,
             top_k=top_k,
         )
 
