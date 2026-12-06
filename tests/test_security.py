@@ -13,6 +13,7 @@ from ai_orchestrator.security import (
     extract_untrusted_artifact,
     redact_secrets,
     safe_resolve_under,
+    validate_localhost_request,
 )
 
 
@@ -36,15 +37,18 @@ class SecurityControlTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             check_spend_limit(0.0, 0.10, max_cost_usd=0.05, require_approval_above_usd=0.02)
         with self.assertRaises(PermissionError):
-            check_spend_limit(
-                0.0, 0.08, max_cost_usd=1.00, require_approval_above_usd=0.05, approved=False
-            )
-        # Should succeed when explicitly approved and within hard cap
-        check_spend_limit(
-            0.0, 0.08, max_cost_usd=1.00, require_approval_above_usd=0.05, approved=True
-        )
+            check_spend_limit(0.0, 0.08, max_cost_usd=1.00, require_approval_above_usd=0.05, approved=False)
+        check_spend_limit(0.0, 0.08, max_cost_usd=1.00, require_approval_above_usd=0.05, approved=True)
 
-    def test_extract_artifact_markers_and_fences(self) -> None:
+    def test_localhost_csrf_and_origin_protection(self) -> None:
+        ok, _ = validate_localhost_request("127.0.0.1:8765", "http://127.0.0.1:8765", "tok123", "tok123")
+        self.assertTrue(ok)
+        ok_bad_origin, _ = validate_localhost_request("127.0.0.1:8765", "https://evil.example", "tok123", "tok123")
+        self.assertFalse(ok_bad_origin)
+        ok_bad_tok, _ = validate_localhost_request("127.0.0.1:8765", "http://127.0.0.1:8765", "wrong", "tok123")
+        self.assertFalse(ok_bad_tok)
+
+    def test_legacy_extract_artifact_compatibility(self) -> None:
         payload = f"Preamble\n{BEGIN_MARKER}\n```python\nx = 1\n```\n{END_MARKER}\nPostscript"
         self.assertEqual(extract_untrusted_artifact(payload, "python_module"), "x = 1")
 

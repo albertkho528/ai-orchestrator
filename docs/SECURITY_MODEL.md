@@ -1,8 +1,10 @@
-# Security Model
+# Security Model & Honest Limitations
 
-1. **Untrusted Model Output**: Imported responses are stored as inert text and extracted via delimiters/fences; nothing is executed during `import`.
-2. **Path Confinement**: `safe_resolve_under()` blocks absolute paths and `..` traversal.
-3. **Secret Redaction**: Prompts and JSONL audit logs pass through `redact_secrets()`. Subprocess verifiers strip `API_KEY`, `SECRET`, `TOKEN`, and `PASSWORD` environment variables.
-4. **Spend & Action Guardrails**: `BudgetPolicy` enforces `max_cost_usd` hard caps and requires explicit `--approve-spend` above `require_approval_above_usd`.
-5. **Human Approval Gate**: `approve` refuses unverified artifacts; destructive operations and production deployments remain strictly human-triggered.
-6. **ToS Compliance**: No browser automation, scraping, or rate-limit evasion is implemented or permitted.
+## Controls Implemented
+1. **No execution on import**: `import` only parses text and writes inert files.
+2. **Localhost dashboard hardening**: Binds strictly to `127.0.0.1`, validates `Host` and `Origin` headers, and requires a per-session `X-Orchestrator-Token` CSRF header on every `POST`.
+3. **Optional Docker container isolation (`--sandbox docker`)**: Runs `python_script` verifiers with `--network=none --read-only --memory=256m --cpus=1 --pids-limit=64 --user=65534:65534` and read-only mounts.
+4. **Secret redaction & path confinement**: Redacts API keys in prompts/logs, strips secret env vars from subprocesses, and blocks path traversal.
+
+## Honest Remaining Limitations
+- When Docker is **not** installed or running, `python_script` verifiers execute in a local Python subprocess (`python -I`, stripped secret env vars, temp cwd, 15s timeout). **This is NOT a complete security sandbox**: malicious Python code could still read non-secret local files or make network calls. Always review untrusted code in the Artifact Preview panel before clicking **Run Verification** when running without Docker.

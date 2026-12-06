@@ -1,4 +1,4 @@
-"""Worker adapters sharing a single task contract: Manual GUI (free-first) and OpenAI-compatible API."""
+"""Worker adapters sharing a single task contract: Manual GUI and OpenAI-compatible API."""
 
 from __future__ import annotations
 
@@ -22,8 +22,6 @@ class WorkerResponse:
 
 
 class WorkerAdapter(Protocol):
-    """Common interface so manual GUI handoffs can be swapped for APIs without changing tasks."""
-
     name: str
 
     def execute(self, prompt: str) -> WorkerResponse:
@@ -31,11 +29,7 @@ class WorkerAdapter(Protocol):
 
 
 class OpenAICompatAdapter:
-    """Minimal stdlib OpenAI-compatible HTTP adapter.
-
-    Works with DeepSeek API, OpenRouter, LiteLLM proxy, Ollama (localhost),
-    Alibaba Qwen, Moonshot Kimi, Z.ai, Mistral, and OpenAI without extra SDKs.
-    """
+    """Minimal stdlib OpenAI-compatible HTTP adapter (DeepSeek API, OpenRouter, LiteLLM, Ollama)."""
 
     def __init__(
         self,
@@ -55,7 +49,7 @@ class OpenAICompatAdapter:
         self.name = f"openai_compat:{model}"
 
     def execute(self, prompt: str) -> WorkerResponse:
-        api_key = os.environ.get(self.api_key_env, "")
+        api_key = os.environ.get(self.api_key_env, "") if self.api_key_env else ""
         is_local = self.base_url.startswith("http://localhost") or self.base_url.startswith(
             "http://127.0.0.1"
         )

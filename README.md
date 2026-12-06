@@ -1,62 +1,37 @@
-# ai-orchestrator
+# ai-orchestrator (v0.2.0)
 
-A **verification-first, zero-dependency Python 3.11+ harness** for coordinating free AI web interfaces (DeepSeek, Qwen, Gemini, Kimi, Mistral Vibe), local models (Ollama), and OpenAI-compatible APIs (LiteLLM, OpenRouter, DeepSeek API) around deterministic verification and cost-per-accepted-deliverable tracking.
+A **verification-first, zero-dependency Python 3.11+ CLI and localhost web dashboard** for coordinating free AI web interfaces (DeepSeek, Qwen, Gemini, ChatGPT, Kimi), local Ollama models, and OpenAI-compatible APIs around deterministic verification, immutable attempt provenance, and cost-per-accepted-deliverable tracking.
 
 Repository: https://github.com/albertkho528/ai-orchestrator
 
-## Core Principle
+## What Is New in v0.2.0
 
-Instead of assuming every task requires an expensive multi-agent hierarchy, `ai-orchestrator` centers on **deterministic verification + escalation-by-failure**:
+- **Robust Artifact Transport (`transport.py`)**: Raw/file drag-and-drop import, Windows PowerShell UTF-8 BOM & CRLF handling, Markdown rendering corruption & truncation detection, multi-block disambiguation, SHA-256 hashing, and duplicate rejection without consuming retries.
+- **Enforced 8-State Machine & Immutable Attempts**: Prevents overwriting attempts, verifying stale artifacts, escalating before verification, or approving unverified code. Separates transport retries from implementation retries.
+- **Local Web Dashboard (`python -m ai_orchestrator dashboard`)**: Restrained, zero-emoji desktop interface bound strictly to `127.0.0.1` with per-session CSRF & Origin protection, sharing 100% of the CLI engine (`engine.py`).
+- **Contamination-Free Benchmarks**: Tags runs as `real`, `benchmark`, `demo`, or `test` and excludes `demo`/`test` runs from real model metrics by default.
+- **Dependent Verifier Short-Circuiting & Optional Docker Isolation**: Skips downstream Python/JSON verifiers when syntax fails, and supports `--sandbox docker` with honest reduced-protection reporting when Docker is absent.
+- **Domain-Agnostic Extensibility**: Includes both Intermediate Microeconomics (`examples/microecon_cobb_douglas/`) and Quantitative Finance (`examples/quant_backtest_validation/`).
 
-1. **Deterministic code first** wherever math, validation, or rules suffice.
-2. **Free or inexpensive worker + automated verifier** (including compliant manual copy-and-paste workflows with zero website scraping).
-3. **Bounded repair loop** (`max_retries`) with concise failure-only repair prompts.
-4. **Escalation to a frontier model + human approval** only when cheaper tiers fail verification.
+## Quickstart (Windows PowerShell)
 
-## Quickstart (Zero External Dependencies)
-
-Requires **Python 3.11+**. No third-party packages are required to run the core CLI or tests.
-
-```bash
-# 1. Run the test suite
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-
-# 2. Prepare your first task (Intermediate Microeconomics Cobb-Douglas generator)
-PYTHONPATH=src python3 -m ai_orchestrator prepare \
-  --task examples/microecon_cobb_douglas/task.json \
-  --run-id econ-01
-
-# 3. Test the import -> verify -> approve loop with the bundled sample worker output
-PYTHONPATH=src python3 -m ai_orchestrator import \
-  --run-id econ-01 \
-  --response-file examples/microecon_cobb_douglas/sample_worker_output.txt \
-  --human-minutes 2.0
-
-PYTHONPATH=src python3 -m ai_orchestrator verify --run-id econ-01
-PYTHONPATH=src python3 -m ai_orchestrator approve --run-id econ-01
-PYTHONPATH=src python3 -m ai_orchestrator report
+```powershell
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -v
+python -m ai_orchestrator dashboard
 ```
 
-*(On Windows PowerShell, set `$env:PYTHONPATH="src"` before running `python -m ai_orchestrator ...`, or install locally with `pip install --no-build-isolation -e .`.)*
+Or double-click `launch-dashboard.bat` on Windows.
 
 ## Documentation
 
-- [Architecture Overview](docs/ARCHITECTURE.md)
-- [Installation Guide](docs/INSTALLATION.md)
-- [User Guide (Free GUI + API Workflows)](docs/USER_GUIDE.md)
-- [Owner Handoff & GitHub Bootstrap Steps](docs/OWNER_HANDOFF.md)
-- [Model Evaluation Methodology](docs/MODEL_EVALUATION.md)
-- [Benchmarking Protocol](docs/BENCHMARKING.md)
-- [Security Model](docs/SECURITY_MODEL.md)
-- [Testing Guide](docs/TESTING.md)
-- [Architecture Decision Records](docs/adr/ADR-0001-thin-verification-first-harness.md)
-- [Roadmap](ROADMAP.md) & [Maintained Task List](TASKS.md)
-
-## Known Limitations (v0.1.0 MVP)
-
-- No web dashboard (intentionally omitted until core workflow benchmarks justify one).
-- Python verifier scripts run in a subprocess with stripped secret environment variables and a hard timeout, not a full OS container/VM sandbox — always review untrusted code before executing outside a container.
-- Automated API calls require setting `budget.max_cost_usd > 0` in `task.json` and passing `--approve-spend` above the configured threshold.
+- [Architecture & State Machine](docs/ARCHITECTURE.md)
+- [Windows Setup & Troubleshooting](docs/WINDOWS_GUIDE.md)
+- [Dashboard User Guide](docs/DASHBOARD_GUIDE.md)
+- [CLI Reference](docs/CLI_REFERENCE.md)
+- [Security Model & Honest Limitations](docs/SECURITY_MODEL.md)
+- [Architecture Decision Records](docs/adr/ADR-0004-v020-transport-state-machine-and-stdlib-dashboard.md)
+- [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Living Task Tracker](TASKS.md)
 
 ## License
 

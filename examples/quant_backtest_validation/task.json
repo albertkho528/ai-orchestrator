@@ -1,0 +1,44 @@
+{
+  "task_id": "quant-sma-backtest-v1",
+  "title": "Quantitative Finance: Causal SMA Crossover Backtester",
+  "domain": "quantitative_finance",
+  "objective": "Implement a look-ahead-free moving average crossover signal generator and net-of-transaction-cost backtester.",
+  "output_format": "python_module",
+  "output_filename": "sma_backtest.py",
+  "instructions": "Write a Python 3.11+ stdlib-only module defining:\n1. `compute_positions(prices: list[float], short_window: int, long_window: int) -> list[int]` returning target position (1 for long, 0 for flat) for each day t using ONLY prices strictly up to t-1 (zero look-ahead bias; first `long_window` days must be 0).\n2. `run_backtest(prices: list[float], short_window: int, long_window: int, cost_bps: float = 10.0) -> dict` returning `net_return` (float), `gross_return` (float), `trades` (int), and `equity_curve` (list[float] starting at 1.0).",
+  "constraints": [
+    "Standard library only.",
+    "Zero look-ahead bias: modifying prices[k+1:] must never alter positions[0..k].",
+    "Deduct cost_bps / 10000.0 per unit of position turnover."
+  ],
+  "acceptance_criteria": [
+    "Passes strict future-perturbation look-ahead bias check.",
+    "Net return strictly decreases when cost_bps > 0 and trades > 0.",
+    "Deterministic equity curve matching exact period returns."
+  ],
+  "verifiers": [
+    {
+      "kind": "regex_absent",
+      "name": "no_unsafe_calls",
+      "params": {
+        "pattern": "\\b(eval|exec|urllib|requests|subprocess)\\b"
+      }
+    },
+    {
+      "kind": "python_script",
+      "name": "quant_lookahead_and_cost_suite",
+      "params": {
+        "script": "verify_backtest.py",
+        "timeout_seconds": 15
+      }
+    }
+  ],
+  "budget": {
+    "max_retries": 2,
+    "max_cost_usd": 0.0,
+    "require_approval_above_usd": 0.05,
+    "max_human_minutes": 25.0
+  },
+  "default_worker": "manual_gui:deepseek-free",
+  "escalation_worker": "manual_gui:gemini-4-neon"
+}
