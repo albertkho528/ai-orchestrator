@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-01",
+  "source_note": "Editable cold-start priors synthesized from public coding, math, and instruction-following benchmarks (SWE-bench Verified, LiveCodeBench, MATH/AIME, IFEval). Local verified runs automatically blend and override these priors once a worker reaches 3+ real runs.",
+  "models": [
+    {
+      "id": "manual_gui:deepseek-free",
+      "label": "DeepSeek Web (Free)",
+      "mode": "manual",
+      "url": "https://chat.deepseek.com",
+      "cost_tier": "free_web",
+      "speed_tier": "fast",
+      "context_k": 128,
+      "ratings": {
+        "coding": 88,
+        "quant_math": 91,
+        "structured_json": 84,
+        "writing_general": 83
+      },
+      "benchmark_notes": "Strong free-tier coding and mathematical reasoning; watch for occasional web-UI Markdown indentation flattening.",
+      "recommended_for": ["First-pass coding", "Math & quant derivations", "Zero-cost prototyping"]
+    },
+    {
+      "id": "manual_gui:gemini-4-neon",
+      "label": "Gemini Web (Gemini 4 Neon)",
+      "mode": "manual",
+      "url": "https://gemini.google.com",
+      "cost_tier": "subscription",
+      "speed_tier": "fast",
+      "context_k": 1000,
+      "ratings": {
+        "coding": 93,
+        "quant_math": 94,
+        "structured_json": 92,
+        "writing_general": 93
+      },
+      "benchmark_notes": "High long-context fidelity, strong repair/debugging accuracy, and reliable structured output adherence.",
+      "recommended_for": ["Complex repairs & escalation", "Long-context specs", "Multi-file reasoning"]
+    },
+    {
+      "id": "manual_gui:chatgpt-plus",
+      "label": "ChatGPT Plus Web",
+      "mode": "manual",
+      "url": "https://chatgpt.com",
+      "cost_tier": "subscription",
+      "speed_tier": "medium",
+      "context_k": 256,
+      "ratings": {
+        "coding": 92,
+        "quant_math": 93,
+        "structured_json": 91,
+        "writing_general": 94
+      },
+      "benchmark_notes": "Consistently strong across instruction-following, academic synthesis, and cross-vendor second opinions.",
+      "recommended_for": ["Architecture review", "Escalation", "General & academic writing"]
+    },
+    {
+      "id": "manual_gui:qwen-free",
+      "label": "Qwen Studio (Free)",
+      "mode": "manual",
+      "url": "https://chat.qwen.ai",
+      "cost_tier": "free_web",
+      "speed_tier": "fast",
+      "context_k": 128,
+      "ratings": {
+        "coding": 87,
+        "quant_math": 88,
+        "structured_json": 85,
+        "writing_general": 82
+      },
+      "benchmark_notes": "Strong free-tier coding and algorithmic problem solving; ideal free backup when DeepSeek rate-limits.",
+      "recommended_for": ["Free coding fallback", "SQL & data transforms", "Math verification"]
+    },
+    {
+      "id": "manual_gui:kimi-free",
+      "label": "Kimi Web (Free)",
+      "mode": "manual",
+      "url": "https://kimi.ai",
+      "cost_tier": "free_web",
+      "speed_tier": "medium",
+      "context_k": 200,
+      "ratings": {
+        "coding": 82,
+        "quant_math": 84,
+        "structured_json": 83,
+        "writing_general": 88
+      },
+      "benchmark_notes": "Generous free long-context window and clean synthesis for document-heavy tasks.",
+      "recommended_for": ["Long-document extraction", "Research summaries", "General writing"]
+    },
+    {
+      "id": "openai_compat:deepseek-flash",
+      "label": "DeepSeek API (V4.1-Flash)",
+      "mode": "automated",
+      "url": "https://platform.deepseek.com",
+      "cost_tier": "low_cost_api",
+      "speed_tier": "fast",
+      "context_k": 128,
+      "ratings": {
+        "coding": 89,
+        "quant_math": 90,
+        "structured_json": 90,
+        "writing_general": 84
+      },
+      "benchmark_notes": "Automated API eliminates clipboard/Markdown corruption and enables zero-touch Auto-Run repair loops at pennies per run.",
+      "recommended_for": ["Automated Auto-Run loops", "Clean JSON/code output", "Batch benchmarking"]
+    },
+    {
+      "id": "openai_compat:openrouter-free",
+      "label": "OpenRouter (:free models)",
+      "mode": "automated",
+      "url": "https://openrouter.ai",
+      "cost_tier": "free_web",
+      "speed_tier": "medium",
+      "context_k": 128,
+      "ratings": {
+        "coding": 81,
+        "quant_math": 80,
+        "structured_json": 82,
+        "writing_general": 80
+      },
+      "benchmark_notes": "Zero-cost automated API router (rate-limited). Useful for testing Auto-Run pipelines without spend.",
+      "recommended_for": ["Zero-cost Auto-Run testing", "Lightweight JSON tasks", "CI prototypes"]
+    },
+    {
+      "id": "openai_compat:ollama-local",
+      "label": "Ollama Local (localhost:11434)",
+      "mode": "automated",
+      "url": "http://127.0.0.1:11434",
+      "cost_tier": "local_free",
+      "speed_tier": "fast",
+      "context_k": 32,
+      "ratings": {
+        "coding": 80,
+        "quant_math": 77,
+        "structured_json": 84,
+        "writing_general": 76
+      },
+      "benchmark_notes": "100% private offline execution with zero API cost and zero clipboard corruption; pair with a stronger escalation worker for hard tasks.",
+      "recommended_for": ["Private/sensitive data", "Offline Auto-Run", "Fast deterministic first-pass"]
+    }
+  ]
+}

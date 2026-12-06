@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-ui-mode="simple">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="orchestrator-token" content="__SESSION_TOKEN__" />
+  <title>ai-orchestrator – Local Control Plane</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title-row">
+          <span class="brand-dot" id="sse-dot" title="Live event stream"></span>
+          <h1>ai-orchestrator</h1>
+        </div>
+        <p class="brand-sub">v0.3.0 · localhost only</p>
+      </div>
+
+      <nav class="nav-list" aria-label="Primary navigation">
+        <button type="button" class="nav-btn active" data-view="overview">
+          <span>Overview</span><kbd class="pro-only">1</kbd>
+        </button>
+        <button type="button" class="nav-btn" data-view="workspace">
+          <span>Active Workspace</span><kbd class="pro-only">2</kbd>
+        </button>
+        <button type="button" class="nav-btn" data-view="tasks">
+          <span>Task Builder</span><kbd class="pro-only">3</kbd>
+        </button>
+        <button type="button" class="nav-btn" data-view="benchmarks">
+          <span>Models &amp; Benchmarks</span><kbd class="pro-only">4</kbd>
+        </button>
+        <button type="button" class="nav-btn" data-view="deliverables">
+          <span>Deliverables &amp; Health</span><kbd class="pro-only">5</kbd>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="theme-toggle" class="btn btn-ghost btn-block">Toggle Dark / Light</button>
+        <button type="button" id="refresh-all" class="btn btn-ghost btn-block">Refresh Data</button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h2 id="view-title">Overview</h2>
+          <p id="view-subtitle" class="muted">Verification-first orchestration with benchmark-guided model routing.</p>
+        </div>
+        <div class="topbar-right">
+          <div class="mode-switch" role="group" aria-label="Interface complexity mode">
+            <button type="button" class="mode-btn active" id="mode-simple" data-mode="simple">Simple</button>
+            <button type="button" class="mode-btn" id="mode-pro" data-mode="pro">Pro</button>
+          </div>
+          <label class="toolbar-field pro-only">
+            <input type="checkbox" id="include-demo-toggle" />
+            <span>Include demo/test</span>
+          </label>
+          <label class="toolbar-field pro-only">
+            <span>Rate ($/hr)</span>
+            <input type="number" id="hourly-rate" value="25" min="0" step="5" />
+          </label>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- VIEW 1: OVERVIEW -->
+        <section id="view-overview" class="view active">
+          <div id="overview-kpis" class="kpi-grid"></div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Quick Start &amp; Recent Runs</h3>
+                <p class="muted">Pick a starter task or resume an active run in one click.</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="btn-go-workspace">Open Active Workspace</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Run ID</th>
+                    <th class="pro-only">Kind</th>
+                    <th>Status</th>
+                    <th>Active Model</th>
+                    <th>Attempts</th>
+                    <th>Human Min</th>
+                    <th>Next Action</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="overview-runs-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: ACTIVE WORKSPACE -->
+        <section id="view-workspace" class="view">
+          <!-- Guided Start / Run Selector -->
+          <div class="card compact-card">
+            <div class="workspace-launch-bar">
+              <label class="field">
+                <span>Active Run</span>
+                <select id="ws-run-select"></select>
+              </label>
+              <label class="field">
+                <span>Start New Run From Task</span>
+                <select id="ws-new-task"></select>
+              </label>
+              <label class="field">
+                <span>Model / Worker</span>
+                <select id="ws-new-worker"></select>
+              </label>
+              <label class="field pro-only">
+                <span>Run Kind</span>
+                <select id="ws-new-kind">
+                  <option value="real">real</option>
+                  <option value="benchmark">benchmark</option>
+                  <option value="demo">demo</option>
+                </select>
+              </label>
+              <div class="launch-actions">
+                <button type="button" class="btn btn-primary" id="btn-start-run">Start Run</button>
+              </div>
+            </div>
+
+            <!-- Smart Model Recommender Strip -->
+            <div class="recommender-strip" id="ws-rec-strip">
+              <div class="rec-header">
+                <div>
+                  <strong>Recommended Models</strong>
+                  <span class="muted" id="ws-rec-meta">Ranked by dated benchmark priors + your verified local runs</span>
+                </div>
+                <span class="badge badge-info" id="ws-rec-domain-badge">domain: general</span>
+              </div>
+              <div class="rec-cards" id="ws-rec-cards"></div>
+            </div>
+          </div>
+
+          <!-- Animated 8-State Progress Stepper -->
+          <div class="stepper-card" id="ws-stepper">
+            <div class="stepper-track">
+              <div class="stepper-fill" id="ws-stepper-fill"></div>
+            </div>
+            <div class="stepper-steps" id="ws-stepper-steps">
+              <div class="step" data-step="prepare"><span class="step-num">1</span><span class="step-label">Prepared</span></div>
+              <div class="step" data-step="import"><span class="step-num">2</span><span class="step-label">Imported</span></div>
+              <div class="step" data-step="verify"><span class="step-num">3</span><span class="step-label">Verified</span></div>
+              <div class="step" data-step="approve"><span class="step-num">4</span><span class="step-label">Approved</span></div>
+            </div>
+          </div>
+
+          <!-- Next Action Banner -->
+          <div class="next-banner" id="ws-next-banner">
+            <div class="next-banner-text">
+              <span class="badge" id="ws-status-pill">idle</span>
+              <span id="ws-next-text">Select a task above and click Start Run to begin.</span>
+            </div>
+            <div class="stopwatch-chip" id="ws-stopwatch-chip" title="Automatic human-time tracker">
+              <span class="stopwatch-dot" id="ws-stopwatch-dot"></span>
+              <span id="ws-stopwatch-label">Timer: 0m 00s</span>
+            </div>
+          </div>
+
+          <!-- Two-Column Workspace -->
+          <div class="workspace-grid">
+            <!-- Left Column: Prompt + Import -->
+            <div class="stack">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>1. Send Prompt to Model</h3>
+                    <p class="muted" id="ws-meta-line">No active run selected.</p>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-primary" id="btn-copy-prompt">Copy Prompt</button>
+                    <a class="btn btn-ghost" id="btn-provider-link" href="https://chat.deepseek.com" target="_blank" rel="noopener noreferrer">Open Model</a>
+                    <button type="button" class="btn btn-accent hidden" id="btn-auto-run">Auto-Run &amp; Escalate</button>
+                  </div>
+                </div>
+                <pre class="code-box" id="ws-prompt-text">Start or select a run to view the compiled worker prompt.</pre>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>2. Import Model Response</h3>
+                    <p class="muted">Never auto-executed on import. Paste text or drop a downloaded file.</p>
+                  </div>
+                </div>
+
+                <div class="dropzone" id="ws-dropzone" tabindex="0">
+                  <input type="file" id="ws-file-input" accept=".py,.json,.md,.txt,.sql" class="hidden" />
+                  <p><strong>Drop a file here</strong> or click to browse (.py, .json, .md, .txt, .sql)</p>
+                </div>
+
+                <textarea id="ws-response-input" class="code-textarea" rows="8" placeholder="Paste the AI response here..."></textarea>
+
+                <details class="advanced-drawer" id="ws-import-advanced">
+                  <summary>Import Options &amp; Attribution</summary>
+                  <div class="form-row">
+                    <label class="field">
+                      <span>Import Mode</span>
+                      <select id="ws-import-mode">
+                        <option value="auto">auto</option>
+                        <option value="raw">raw (direct code/file)</option>
+                        <option value="fenced">fenced (markdown block)</option>
+                        <option value="delimiter">delimiter</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span>Human Minutes (auto-filled)</span>
+                      <input type="number" id="ws-human-min" value="1.5" min="0" step="0.1" />
+                    </label>
+                    <label class="field">
+                      <span>Attributed Author Worker</span>
+                      <input type="text" id="ws-author-worker" placeholder="Auto-filled from active worker" />
+                    </label>
+                  </div>
+                </details>
+
+                <div id="ws-preview-box" class="preview-box hidden"></div>
+
+                <div class="btn-row">
+                  <button type="button" class="btn btn-ghost pro-only" id="btn-preview-extract">Preview Extraction</button>
+                  <button type="button" class="btn btn-primary" id="btn-import-response">Import Attempt</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: Verification + Approval + Diff -->
+            <div class="stack">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>3. Deterministic Verification</h3>
+                    <p class="muted">Runs syntax, safety, and domain test checks before you approve.</p>
+                  </div>
+                  <div class="btn-row">
+                    <select id="ws-sandbox-mode" class="compact-select pro-only" aria-label="Sandbox mode">
+                      <option value="subprocess">Subprocess (reduced isolation)</option>
+                      <option value="docker">Docker container (isolated)</option>
+                      <option value="auto">Auto (Docker if available)</option>
+                    </select>
+                    <button type="button" class="btn btn-primary" id="btn-verify">Run Verification</button>
+                  </div>
+                </div>
+
+                <div id="ws-checks-list" class="checks-list">
+                  <p class="muted">No verification checks run yet.</p>
+                </div>
+
+                <div class="action-bar">
+                  <button type="button" class="btn btn-warn" id="btn-repair">Repair / Escalate</button>
+                  <button type="button" class="btn btn-ghost pro-only" id="btn-transport-retry">Retry Transport Only</button>
+                  <button type="button" class="btn btn-ok" id="btn-approve">Approve Deliverable</button>
+                  <a class="btn btn-ok hidden" id="btn-download-approved" href="#">Download Approved</a>
+                  <button type="button" class="btn btn-danger-ghost pro-only" id="btn-cancel-run">Cancel</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>Extracted Artifact</h3>
+                    <p class="muted mono" id="ws-artifact-hash">SHA-256: —</p>
+                  </div>
+                </div>
+                <pre class="code-box code-box-sm" id="ws-artifact-preview">No extracted artifact yet.</pre>
+              </div>
+
+              <div class="card pro-only">
+                <div class="card-head">
+                  <div>
+                    <h3>Attempt History &amp; Diff</h3>
+                    <p class="muted">Immutable audit trail across attempts.</p>
+                  </div>
+                  <button type="button" class="btn btn-ghost" id="btn-diff-latest">Diff Last 2 Attempts</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Author</th>
+                        <th>Mode</th>
+                        <th>Status</th>
+                        <th>SHA-256</th>
+                      </tr>
+                    </thead>
+                    <tbody id="ws-attempts-body"></tbody>
+                  </table>
+                </div>
+                <div id="ws-diff-output" class="diff-viewer hidden"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: TASK BUILDER -->
+        <section id="view-tasks" class="view">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3>Create Task Specification</h3>
+                  <p class="muted">Start from a universal template or define your own verifiable task.</p>
+                </div>
+                <select id="tb-template" class="compact-select" aria-label="Starter template">
+                  <option value="">Load starter template...</option>
+                  <option value="python_unit">Python Unit-Tested Module</option>
+                  <option value="sql_validation">SQL Query Validation</option>
+                  <option value="json_extraction">JSON Schema Extraction</option>
+                  <option value="microecon">Microeconomics (Cobb-Douglas)</option>
+                  <option value="quant">Quant Backtest Validation</option>
+                  <option value="general">General Markdown Brief</option>
+                </select>
+              </div>
+
+              <form id="tb-form" class="form-grid">
+                <label class="field">
+                  <span>Task ID</span>
+                  <input type="text" id="tb-id" required placeholder="e.g. invoice-json-01" />
+                </label>
+                <label class="field">
+                  <span>Domain</span>
+                  <select id="tb-domain">
+                    <option value="coding">coding</option>
+                    <option value="sql">sql</option>
+                    <option value="json">json</option>
+                    <option value="quant_finance">quant_finance</option>
+                    <option value="microeconomics">microeconomics</option>
+                    <option value="general">general</option>
+                  </select>
+                </label>
+                <label class="field span-2">
+                  <span>Title</span>
+                  <input type="text" id="tb-title" required placeholder="Human-readable task title" />
+                </label>
+                <label class="field">
+                  <span>Output Format</span>
+                  <select id="tb-format">
+                    <option value="python_module">python_module</option>
+                    <option value="json">json</option>
+                    <option value="markdown">markdown</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Output Filename</span>
+                  <input type="text" id="tb-filename" required placeholder="solution.py" />
+                </label>
+                <label class="field span-2">
+                  <span>Objective</span>
+                  <input type="text" id="tb-objective" required placeholder="What exact outcome must the model produce?" />
+                </label>
+                <label class="field span-2">
+                  <span>Instructions</span>
+                  <textarea id="tb-instructions" rows="4" required placeholder="Step-by-step instructions for the AI model..."></textarea>
+                </label>
+                <label class="field span-2">
+                  <span>Acceptance Criteria (one per line)</span>
+                  <textarea id="tb-criteria" rows="3" required placeholder="Must pass all unit tests&#10;No external dependencies"></textarea>
+                </label>
+                <label class="field">
+                  <span>Default Worker</span>
+                  <select id="tb-worker"></select>
+                </label>
+                <label class="field">
+                  <span>Escalation Worker</span>
+                  <select id="tb-escalation"></select>
+                </label>
+                <label class="field pro-only">
+                  <span>Max Implementation Retries</span>
+                  <input type="number" id="tb-retries" value="2" min="0" max="10" />
+                </label>
+                <label class="field pro-only">
+                  <span>Max API Cost (USD)</span>
+                  <input type="number" id="tb-cost" value="0.0" min="0" step="0.05" />
+                </label>
+                <div class="span-2 btn-row">
+                  <button type="button" class="btn btn-ghost" id="btn-tb-recommend">Auto-Pick Best Model</button>
+                  <button type="submit" class="btn btn-primary" id="btn-save-task">Save Task Specification</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3>Existing Tasks</h3>
+                    <p class="muted">Click any task to launch a run immediately.</p>
+                  </div>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Task ID</th>
+                        <th>Domain</th>
+                        <th>Format</th>
+                        <th>Default Model</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="tb-existing-body"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card pro-only">
+                <div class="card-head">
+                  <div>
+                    <h3>Live JSON Preview / Raw Editor</h3>
+                    <p class="muted">Edit declarative verifiers directly if needed.</p>
+                  </div>
+                  <button type="button" class="btn btn-ghost" id="btn-save-raw-json">Save Raw JSON</button>
+                </div>
+                <textarea id="tb-json" class="code-textarea" rows="12"></textarea>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: MODELS & BENCHMARKS -->
+        <section id="view-benchmarks" class="view">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Model &amp; Workflow Benchmarks</h3>
+                <p class="muted" id="bm-filter-note">Demo and test runs excluded by default for contamination-free metrics.</p>
+              </div>
+            </div>
+            <div id="bm-chart-wrap" class="bar-chart"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Attributed Worker</th>
+                    <th>Runs</th>
+                    <th>Approved</th>
+                    <th>First-Pass</th>
+                    <th>Transport Fails</th>
+                    <th>Impl Fails</th>
+                    <th>Human Min</th>
+                    <th>API USD</th>
+                    <th>Cost / Approved</th>
+                  </tr>
+                </thead>
+                <tbody id="bm-worker-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Benchmark Priors Catalog (Editable)</h3>
+                <p class="muted" id="priors-meta">Cold-start ratings automatically overridden once a worker has 3+ verified local runs.</p>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btn-save-priors">Save Priors Catalog</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>Mode</th>
+                    <th>Tier</th>
+                    <th>Coding</th>
+                    <th>Quant/Math</th>
+                    <th>JSON</th>
+                    <th>General</th>
+                  </tr>
+                </thead>
+                <tbody id="priors-table-body"></tbody>
+              </table>
+            </div>
+            <details class="advanced-drawer pro-only">
+              <summary>Edit Raw model_priors.json</summary>
+              <textarea id="priors-json-editor" class="code-textarea" rows="10"></textarea>
+            </details>
+          </div>
+
+          <div class="card pro-only">
+            <div class="card-head">
+              <div>
+                <h3>Configured Providers &amp; Adapters</h3>
+                <p class="muted">User-configured endpoints and rates (no fabricated live quotas).</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Provider ID</th>
+                    <th>Mode</th>
+                    <th>Endpoint / URL</th>
+                    <th>In $/1M</th>
+                    <th>Out $/1M</th>
+                  </tr>
+                </thead>
+                <tbody id="providers-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: DELIVERABLES & HEALTH -->
+        <section id="view-deliverables" class="view">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>Approved Deliverables &amp; Provenance</h3>
+                <p class="muted">Every approved file includes a SHA-256 provenance manifest.</p>
+              </div>
+              <input type="search" id="deliv-search" class="compact-input" placeholder="Filter by run ID, task, or model..." />
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Run ID</th>
+                    <th>Task</th>
+                    <th>Author Model</th>
+                    <th>Kind</th>
+                    <th>SHA-256</th>
+                    <th>Updated</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="deliv-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>System Health &amp; Sandbox Diagnostics</h3>
+                <p class="muted">Local environment, storage usage, and container isolation check.</p>
+              </div>
+              <button type="button" class="btn btn-ghost" id="btn-doctor-recheck">Re-check</button>
+            </div>
+            <div id="doctor-banner" class="next-banner"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <tbody id="doctor-table"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

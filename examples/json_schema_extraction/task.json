@@ -1,0 +1,50 @@
+{
+  "task_id": "json_invoice_extraction_v1",
+  "title": "Structured Invoice JSON Extraction",
+  "domain": "json",
+  "objective": "Extract invoice fields and line-item totals into a strictly verified JSON document.",
+  "output_format": "json",
+  "output_filename": "invoice_extracted.json",
+  "acceptance_criteria": [
+    "Strict valid JSON object with invoice_number, vendor, currency, line_items, subtotal, tax, total",
+    "Sum of line_items (qty * unit_price) matches subtotal within 0.01",
+    "subtotal + tax matches total within 0.01"
+  ],
+  "instructions": "Extract this invoice into JSON: Invoice #INV-2026-0412 from 'Northwind Cloud Ltd' in USD. Line items: (1) 'GPU Cluster Hours', qty 10, unit_price 4.50; (2) 'Managed Storage TB', qty 3, unit_price 12.00. Tax is 8.10. Return strictly valid JSON with keys invoice_number, vendor, currency, line_items (each having description, qty, unit_price), subtotal, tax, and total.",
+  "constraints": [
+    "Do not include comments or trailing commas in JSON"
+  ],
+  "verifiers": [
+    {
+      "kind": "json_keys",
+      "name": "required_invoice_keys",
+      "params": {
+        "required_keys": [
+          "invoice_number",
+          "vendor",
+          "currency",
+          "line_items",
+          "subtotal",
+          "tax",
+          "total"
+        ]
+      }
+    },
+    {
+      "kind": "python_script",
+      "name": "invoice_math_integrity",
+      "params": {
+        "script": "verify_schema.py",
+        "timeout_seconds": 10
+      }
+    }
+  ],
+  "budget": {
+    "max_retries": 2,
+    "max_cost_usd": 0.0,
+    "require_approval_above_usd": 0.05,
+    "max_human_minutes": 15.0
+  },
+  "default_worker": "manual_gui:deepseek-free",
+  "escalation_worker": "manual_gui:gemini-4-neon"
+}

@@ -1,0 +1,44 @@
+{
+  "task_id": "sql_cohort_revenue_v1",
+  "title": "Monthly Net Revenue Cohort SQL Query",
+  "domain": "sql",
+  "objective": "Write a SQLite-compatible SELECT query computing monthly order count and net revenue excluding refunded orders.",
+  "output_format": "markdown",
+  "output_filename": "cohort_revenue.sql",
+  "acceptance_criteria": [
+    "Valid SQLite SELECT query returning columns: month, order_count, net_revenue",
+    "Excludes rows where status = 'refunded'",
+    "Net revenue equals SUM(gross_amount - discount_amount) rounded to 2 decimal places",
+    "Ordered chronologically by month ascending"
+  ],
+  "instructions": "Return a single SQLite SELECT query inside a fenced code block (```sql ... ```) querying table `orders(order_id, created_at, status, gross_amount, discount_amount)`. Group by strftime('%Y-%m', created_at) AS month, exclude refunded orders, compute COUNT(*) AS order_count and ROUND(SUM(gross_amount - discount_amount), 2) AS net_revenue, ordered by month ASC.",
+  "constraints": [
+    "Read-only SELECT query only (no DROP, DELETE, UPDATE, or INSERT)",
+    "Must execute cleanly on SQLite 3"
+  ],
+  "verifiers": [
+    {
+      "kind": "regex_absent",
+      "name": "read_only_sql_guard",
+      "params": {
+        "pattern": "\\b(DROP|DELETE|UPDATE|INSERT|ALTER|ATTACH)\\b"
+      }
+    },
+    {
+      "kind": "python_script",
+      "name": "sqlite_cohort_test_suite",
+      "params": {
+        "script": "verify_sql.py",
+        "timeout_seconds": 10
+      }
+    }
+  ],
+  "budget": {
+    "max_retries": 2,
+    "max_cost_usd": 0.0,
+    "require_approval_above_usd": 0.05,
+    "max_human_minutes": 15.0
+  },
+  "default_worker": "manual_gui:deepseek-free",
+  "escalation_worker": "manual_gui:gemini-4-neon"
+}

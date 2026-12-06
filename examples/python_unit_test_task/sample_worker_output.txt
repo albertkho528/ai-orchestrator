@@ -1,0 +1,40 @@
+```python
+"""Deterministic token-bucket rate limiter (stdlib only)."""
+
+from __future__ import annotations
+
+import time
+
+
+class RateLimiter:
+    def __init__(self, capacity: float, refill_rate_per_sec: float) -> None:
+        if capacity <= 0 or refill_rate_per_sec <= 0:
+            raise ValueError("capacity and refill_rate_per_sec must be positive.")
+        self.capacity = float(capacity)
+        self.refill_rate_per_sec = float(refill_rate_per_sec)
+        self._tokens = float(capacity)
+        self._last_ts: float | None = None
+
+    def _refill(self, now: float) -> None:
+        if self._last_ts is None:
+            self._last_ts = now
+            return
+        elapsed = max(0.0, now - self._last_ts)
+        self._tokens = min(self.capacity, self._tokens + elapsed * self.refill_rate_per_sec)
+        self._last_ts = now
+
+    def tokens_available(self, now: float | None = None) -> float:
+        ts = time.monotonic() if now is None else float(now)
+        self._refill(ts)
+        return self._tokens
+
+    def allow(self, tokens: float = 1.0, now: float | None = None) -> bool:
+        if tokens <= 0:
+            raise ValueError("tokens must be positive.")
+        ts = time.monotonic() if now is None else float(now)
+        self._refill(ts)
+        if self._tokens >= tokens:
+            self._tokens -= tokens
+            return True
+        return False
+```

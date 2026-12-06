@@ -7,6 +7,23 @@ All notable changes to `ai-orchestrator` are documented here following [Keep a C
 
 - Track changes here until the next verified prototype milestone.
 =======
+## [0.3.0] - 2026-12-06
+
+### Added
+- **Two-Layer Benchmark-Informed Model Recommender (`recommender.py` + `data/model_priors.json`):** Ranks free web GUIs, local Ollama, and OpenAI-compatible APIs by domain using dated, user-editable cold-start priors that automatically blend and override with verified local ledger metrics after 3+ real runs.
+- **Simple / Pro Interface Modes:** Defaults to a calm 3-step Simple Mode for beginners while keeping all power controls, raw JSON editing, and keyboard shortcuts (`1`–`5`) one click away in Pro Mode.
+- **GPU-Accelerated Motion & Visual 8-State Stepper:** Smooth `140ms–200ms` CSS transitions with `prefers-reduced-motion` support, animated progress rail, copy-prompt pulse feedback, staggered check reveals, and colorized unified diff viewer.
+- **Automatic Human-Time Stopwatch:** Starts automatically when copying a prompt or opening a model and fills `human_minutes` on import (editable override).
+- **Automated API/Ollama Loop & Live SSE (`auto_run` + `/api/events`):** Supports CLI `ai-orchestrator auto-run` and one-click dashboard Auto-Run & Escalate with real-time Server-Sent Events updates.
+- **3 Universal Starter Packs:** `examples/sql_query_validation`, `examples/json_schema_extraction`, and `examples/python_unit_test_task`.
+- **Cross-Platform Launchers:** Added `launch-dashboard.sh` and `launch-dashboard.command` alongside `launch-dashboard.bat`.
+
+### Changed & Hardened
+- Refactored 1,021-line `dashboard_ui.py` into clean `static/index.html`, `static/styles.css`, and `static/app.js` assets loaded via `importlib.resources` (still zero third-party runtime dependencies).
+- Added strict `Content-Security-Policy` headers (`script-src 'self'`, `frame-ancestors 'none'`) and audited `app.js` for zero `innerHTML` usage.
+- Hardened `--sandbox docker` with `--cap-drop=ALL` and `--security-opt=no-new-privileges`.
+- Removed stray `reply1.txt` and `reply3.txt` from repository root and added `reply*.txt` to `.gitignore`.
+
 ## [0.2.0] - 2026-12-02
 ### Added
 - Shared `OrchestratorEngine` (`src/ai_orchestrator/engine.py`) powering both CLI and local web dashboard with atomic state writes and lockfiles.

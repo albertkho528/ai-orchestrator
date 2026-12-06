@@ -1,0 +1,22 @@
+```json
+{
+  "invoice_number": "INV-2026-0412",
+  "vendor": "Northwind Cloud Ltd",
+  "currency": "USD",
+  "line_items": [
+    {
+      "description": "GPU Cluster Hours",
+      "qty": 10,
+      "unit_price": 4.5
+    },
+    {
+      "description": "Managed Storage TB",
+      "qty": 3,
+      "unit_price": 12.0
+    }
+  ],
+  "subtotal": 81.0,
+  "tax": 8.1,
+  "total": 89.1
+}
+```

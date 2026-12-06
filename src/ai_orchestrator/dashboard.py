@@ -1,8 +1,9 @@
-"""Localhost-only HTTP server for the ai-orchestrator web dashboard (stdlib ThreadingHTTPServer)."""
+"""Localhost-only HTTP server for the ai-orchestrator web dashboard (stdlib ThreadingHTTPServer + SSE)."""
 
 from __future__ import annotations
 
 import json
+import queue
 import threading
 import urllib.parse
 import webbrowser
@@ -11,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from ai_orchestrator.dashboard_ui import render_dashboard_html
+from ai_orchestrator.dashboard_ui import load_static_asset, render_dashboard_html
 from ai_orchestrator.engine import (
     DuplicateArtifactError,
     OrchestratorEngine,
@@ -21,9 +22,26 @@ from ai_orchestrator.engine import (
 from ai_orchestrator.models import VALID_RUN_KINDS
 from ai_orchestrator.security import generate_session_token, validate_localhost_request
 
+STATIC_MIME_TYPES: dict[str, str] = {
+    "styles.css": "text/css; charset=utf-8",
+    "app.js": "application/javascript; charset=utf-8",
+}
+
+STRICT_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'"
+)
+
 
 class DashboardServer(ThreadingHTTPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
     def __init__(
         self,
@@ -33,23 +51,32 @@ class DashboardServer(ThreadingHTTPServer):
     ) -> None:
         self.engine = engine
         self.session_token = session_token
+        self.stop_event = threading.Event()
         super().__init__(server_address, DashboardRequestHandler)
+
+    def shutdown(self) -> None:
+        self.stop_event.set()
+        super().shutdown()
 
 
 class DashboardRequestHandler(BaseHTTPRequestHandler):
     server: DashboardServer  # type: ignore[assignment]
 
     def log_message(self, format: str, *args: Any) -> None:
-        # Suppress noisy per-request stderr logs unless debugging
         return
+
+    def _send_common_security_headers(self) -> None:
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
 
     def _send_json(self, status: int, payload: Any) -> None:
         raw = json.dumps(payload, indent=2).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
+        self._send_common_security_headers()
         self.end_headers()
         self.wfile.write(raw)
 
@@ -58,11 +85,49 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", STRICT_CSP)
+        self._send_common_security_headers()
         self.end_headers()
         self.wfile.write(raw)
+
+    def _send_static(self, filename: str) -> None:
+        if filename not in STATIC_MIME_TYPES:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown static asset: {filename}"})
+            return
+        raw = load_static_asset(filename)
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", STATIC_MIME_TYPES[filename])
+        self.send_header("Content-Length", str(len(raw)))
+        self._send_common_security_headers()
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _handle_sse(self) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        sub = self.server.engine.event_bus.subscribe()
+        try:
+            self.wfile.write(b": connected\n\n")
+            self.wfile.flush()
+            while not self.server.stop_event.is_set():
+                try:
+                    msg = sub.get(timeout=1.0)
+                    event_name = msg.get("event", "message")
+                    data = json.dumps(msg.get("payload", {}))
+                    chunk = f"event: {event_name}\ndata: {data}\n\n".encode("utf-8")
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            self.server.engine.event_bus.unsubscribe(sub)
 
     def _check_security(self, require_token: bool) -> bool:
         ok, reason = validate_localhost_request(
@@ -95,6 +160,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         try:
             if path == "/" or path == "/index.html":
                 self._send_html(render_dashboard_html(self.server.session_token))
+                return
+            if path.startswith("/static/"):
+                self._send_static(path.removeprefix("/static/"))
+                return
+            if path == "/api/events":
+                self._handle_sse()
                 return
             if path == "/api/overview":
                 include_demo = qs.get("include_demo", ["0"])[0] in {"1", "true", "yes"}
@@ -133,6 +204,27 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             if path == "/api/providers":
                 self._send_json(HTTPStatus.OK, {"providers": eng.load_providers()})
                 return
+            if path == "/api/priors":
+                self._send_json(HTTPStatus.OK, eng.load_priors())
+                return
+            if path == "/api/recommendations":
+                domain = qs.get("domain", ["general"])[0]
+                max_cost = float(qs.get("max_cost", ["0"])[0])
+                hourly_rate = float(qs.get("hourly_rate", ["25"])[0])
+                include_demo = qs.get("include_demo", ["0"])[0] in {"1", "true", "yes"}
+                prefer_auto = qs.get("prefer_automated", ["0"])[0] in {"1", "true", "yes"}
+                top_k = int(qs.get("top_k", ["8"])[0])
+                kinds = tuple(VALID_RUN_KINDS) if include_demo else ("real", "benchmark")
+                rec = eng.get_recommendations(
+                    domain=domain,
+                    max_cost_usd=max_cost,
+                    hourly_rate=hourly_rate,
+                    include_kinds=kinds,
+                    prefer_automated=prefer_auto,
+                    top_k=top_k,
+                )
+                self._send_json(HTTPStatus.OK, rec)
+                return
             if path == "/api/doctor":
                 self._send_json(HTTPStatus.OK, eng.run_doctor())
                 return
@@ -160,6 +252,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                     self.send_header("Content-Type", "application/octet-stream")
                     self.send_header("Content-Disposition", f'attachment; filename="{art_path.name}"')
                     self.send_header("Content-Length", str(len(data)))
+                    self._send_common_security_headers()
                     self.end_headers()
                     self.wfile.write(data)
                     return
@@ -186,6 +279,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 if not isinstance(providers, list):
                     raise ValueError("Expected `providers` list.")
                 self._send_json(HTTPStatus.OK, {"providers": eng.save_providers(providers)})
+                return
+            if path == "/api/priors":
+                saved = eng.save_priors(body)
+                self._send_json(HTTPStatus.OK, saved)
                 return
             if path == "/api/runs":
                 res = eng.prepare_run(
@@ -236,6 +333,16 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                         )
                         self._send_json(HTTPStatus.OK, res)
                         return
+                    if action == "auto-run":
+                        res = eng.auto_run(
+                            run_id=run_id,
+                            sandbox_mode=str(body.get("sandbox_mode", "subprocess")),
+                            approve_spend=bool(body.get("approve_spend", False)),
+                            auto_approve=bool(body.get("auto_approve", False)),
+                            max_steps=int(body.get("max_steps", 6)),
+                        )
+                        self._send_json(HTTPStatus.OK, res)
+                        return
                     if action == "approve":
                         res = eng.approve_run(run_id=run_id)
                         self._send_json(HTTPStatus.OK, res)
@@ -280,8 +387,8 @@ def serve_dashboard(
     server = create_server(runs_dir=runs_dir, host=host, port=port)
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
-    print(f"ai-orchestrator dashboard running at {url}")
-    print("Bound strictly to localhost with per-session CSRF protection. Press Ctrl+C to stop.")
+    print(f"ai-orchestrator v0.3.0 dashboard running at {url}")
+    print("Bound strictly to localhost with per-session CSRF + strict CSP. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
@@ -289,4 +396,5 @@ def serve_dashboard(
     except KeyboardInterrupt:
         print("\nDashboard stopped.")
     finally:
+        server.shutdown()
         server.server_close()

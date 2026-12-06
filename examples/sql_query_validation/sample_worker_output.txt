@@ -1,0 +1,12 @@
+Here is the SQLite query for monthly net revenue excluding refunded orders:
+
+```sql
+SELECT
+    strftime('%Y-%m', created_at) AS month,
+    COUNT(*) AS order_count,
+    ROUND(SUM(gross_amount - discount_amount), 2) AS net_revenue
+FROM orders
+WHERE status != 'refunded'
+GROUP BY month
+ORDER BY month ASC;
+```

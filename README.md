@@ -1,4 +1,4 @@
-# ai-orchestrator (v0.2.0)
+# ai-orchestrator (v0.3.0)
 
 A **verification-first, zero-dependency Python 3.11+ CLI and localhost web dashboard** for coordinating free AI web interfaces (DeepSeek, Qwen, Gemini, ChatGPT, Kimi), local Ollama models, and OpenAI-compatible APIs around deterministic verification, immutable attempt provenance, and cost-per-accepted-deliverable tracking.
 
@@ -36,3 +36,11 @@ Or double-click `launch-dashboard.bat` on Windows.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+
+## What's New in v0.3.0
+
+- **Benchmark-Informed Model Selection (`recommend` + Dashboard Recommender Strip):** Dated, user-editable cold-start priors (`src/ai_orchestrator/data/model_priors.json`) automatically blend with and yield to your verified local ledger once a worker has 3+ real runs.
+- **Smooth Motion + Simple / Pro Modes:** Static `index.html` / `styles.css` / `app.js` frontend (still zero third-party dependencies) with an animated 8-state progress stepper, automatic human-time stopwatch, colorized diff viewer, and a beginner-friendly Simple Mode toggle.
+- **Automated Escalation & Live SSE (`auto-run`):** Run automated Ollama/API verify-and-repair loops from CLI or Dashboard with real-time Server-Sent Events updates.
+- **5 Built-In Starter Packs:** Microeconomics, Quant Backtest, SQL Query Validation, JSON Invoice Extraction, and Python Unit-Tested Rate Limiter.

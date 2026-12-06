@@ -16,3 +16,6 @@ CHECKLIST.md
 *.todo
 .DS_Store
 Thumbs.db
+
+# Temporary manual paste files
+reply*.txt

@@ -10,8 +10,10 @@ import shutil
 import sys
 import time
 from contextlib import contextmanager
+import queue
+import threading
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from ai_orchestrator import __version__
 from ai_orchestrator.adapters import OpenAICompatAdapter
@@ -24,7 +26,39 @@ from ai_orchestrator.security import (
     safe_resolve_under,
 )
 from ai_orchestrator.transport import ExtractionReport, compute_sha256, extract_artifact
+from ai_orchestrator.recommender import load_priors, recommend_models, save_priors
 from ai_orchestrator.verifier import verify_artifact
+
+
+class EventBus:
+    """Thread-safe in-process pub/sub bus powering live SSE dashboard updates."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._subscribers: list[queue.Queue[dict[str, Any]]] = []
+
+    def subscribe(self) -> queue.Queue[dict[str, Any]]:
+        q: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=64)
+        with self._lock:
+            self._subscribers.append(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue[dict[str, Any]]) -> None:
+        with self._lock:
+            if q in self._subscribers:
+                self._subscribers.remove(q)
+
+    def publish(self, event_type: str, payload: dict[str, Any]) -> None:
+        msg = {"event": event_type, "payload": payload, "timestamp_utc": utc_now_iso()}
+        with self._lock:
+            dead: list[queue.Queue[dict[str, Any]]] = []
+            for q in self._subscribers:
+                try:
+                    q.put_nowait(msg)
+                except queue.Full:
+                    dead.append(q)
+            for q in dead:
+                self._subscribers.remove(q)
 
 
 class OrchestratorError(RuntimeError):
@@ -47,6 +81,7 @@ class OrchestratorEngine:
         self.workspace_root = (workspace_root or Path.cwd()).resolve()
         self.ledger_path = self.runs_dir / "audit_ledger.jsonl"
         self.providers_path = self.runs_dir / "providers.json"
+        self.event_bus = EventBus()
 
     @contextmanager
     def _run_lock(self, run_id: str, timeout_sec: float = 5.0) -> Iterator[None]:
@@ -96,6 +131,16 @@ class OrchestratorEngine:
         tmp_path = path.with_suffix(".json.tmp")
         tmp_path.write_text(json.dumps(state.to_dict(), indent=2) + "\n", encoding="utf-8")
         os.replace(tmp_path, path)
+        self.event_bus.publish(
+            "run_updated",
+            {
+                "run_id": state.run_id,
+                "status": state.status,
+                "active_worker": state.active_worker,
+                "attempts": len(state.attempts),
+                "updated_at_utc": state.updated_at_utc,
+            },
+        )
 
     # ------------------------------------------------------------------
     # State-machine operations
@@ -696,3 +741,158 @@ class OrchestratorEngine:
             "verifiers_supported": ["builtin", "json_keys", "regex_present", "regex_absent", "python_script"],
             "active_runs_count": len(self.list_runs()),
         }
+
+    def _find_provider(self, worker_id: str) -> dict[str, Any] | None:
+        for p in self.load_providers():
+            if p.get("id") == worker_id:
+                return p
+        return None
+
+    def auto_run(
+        self,
+        run_id: str,
+        sandbox_mode: str = "subprocess",
+        approve_spend: bool = False,
+        auto_approve: bool = False,
+        max_steps: int = 6,
+        adapter_factory: Callable[[str, dict[str, Any] | None], Any] | None = None,
+    ) -> dict[str, Any]:
+        """Execute an automated API/Ollama loop: execute -> import -> verify -> repair/escalate."""
+        steps: list[dict[str, Any]] = []
+        for step_idx in range(1, max_steps + 1):
+            state = self.load_state(run_id)
+            if state.status in {"verified", "approved", "cancelled"}:
+                break
+
+            if state.status in {"awaiting_response", "escalated"}:
+                worker_id = state.active_worker
+                provider = self._find_provider(worker_id)
+                if adapter_factory is None:
+                    if not provider or provider.get("mode") != "automated":
+                        steps.append(
+                            {
+                                "step": step_idx,
+                                "action": "handoff_to_manual",
+                                "worker": worker_id,
+                                "message": (
+                                    f"Worker `{worker_id}` is manual web-GUI mode. "
+                                    "Stopped cleanly for human copy-paste handoff."
+                                ),
+                            }
+                        )
+                        break
+                    spec = self.load_spec(Path(state.task_spec_path))
+                    est_cost = float(provider.get("input_price_per_m", 0.0) + provider.get("output_price_per_m", 0.0)) * 0.002
+                    imp = self.run_api_attempt(
+                        run_id=run_id,
+                        model=str(provider.get("model", "")),
+                        base_url=str(provider.get("base_url", "")),
+                        api_key_env=str(provider.get("api_key_env", "AI_ORCHESTRATOR_API_KEY")),
+                        estimated_cost_usd=est_cost,
+                        input_price_per_m=float(provider.get("input_price_per_m", 0.0)),
+                        output_price_per_m=float(provider.get("output_price_per_m", 0.0)),
+                        approve_spend=approve_spend,
+                    )
+                else:
+                    spec = self.load_spec(Path(state.task_spec_path))
+                    run_dir = safe_resolve_under(self.runs_dir, state.run_id)
+                    prompt_text = safe_resolve_under(run_dir, state.attempts[-1].prompt_file).read_text(
+                        encoding="utf-8"
+                    )
+                    adapter = adapter_factory(worker_id, provider)
+                    resp = adapter.execute(prompt_text)
+                    check_spend_limit(
+                        current_spend_usd=state.total_api_cost_usd,
+                        estimated_call_usd=float(getattr(resp, "api_cost_usd", 0.0)),
+                        max_cost_usd=spec.budget.max_cost_usd,
+                        require_approval_above_usd=spec.budget.require_approval_above_usd,
+                        approved=bool(approve_spend),
+                    )
+                    imp = self.import_response(
+                        run_id=run_id,
+                        raw_text=resp.raw_text,
+                        import_mode="auto",
+                        human_minutes=0.0,
+                        api_cost_usd=float(getattr(resp, "api_cost_usd", 0.0)),
+                        author_worker=getattr(resp, "worker", worker_id),
+                    )
+                steps.append(
+                    {
+                        "step": step_idx,
+                        "action": "imported",
+                        "worker": worker_id,
+                        "attempt": imp["state"]["attempts"][-1]["attempt_number"],
+                    }
+                )
+                self.event_bus.publish("auto_run_step", steps[-1])
+
+            state = self.load_state(run_id)
+            if state.status == "artifact_imported":
+                ver = self.verify_run(run_id=run_id, sandbox_mode=sandbox_mode)
+                steps.append(
+                    {
+                        "step": step_idx,
+                        "action": "verified",
+                        "passed": ver["passed"],
+                        "attempt": ver["state"]["attempts"][-1]["attempt_number"],
+                    }
+                )
+                self.event_bus.publish("auto_run_step", steps[-1])
+                if ver["passed"]:
+                    if auto_approve:
+                        self.approve_run(run_id=run_id)
+                        steps.append({"step": step_idx, "action": "approved"})
+                    break
+
+                # Failed verification -> prepare repair or escalate
+                rep = self.repair_run(run_id=run_id)
+                next_worker = rep["state"]["active_worker"]
+                steps.append(
+                    {
+                        "step": step_idx,
+                        "action": "escalated" if rep["escalated"] else "repair_prepared",
+                        "worker": next_worker,
+                        "attempt": rep["state"]["attempts"][-1]["attempt_number"],
+                    }
+                )
+                self.event_bus.publish("auto_run_step", steps[-1])
+                # If escalated/switched to manual worker (and no mock factory), stop cleanly for human
+                next_provider = self._find_provider(next_worker)
+                if adapter_factory is None and (not next_provider or next_provider.get("mode") != "automated"):
+                    break
+            else:
+                break
+
+        final_state = self.load_state(run_id)
+        return {
+            "state": final_state.to_dict(),
+            "steps": steps,
+            "next_action": self.describe_next_action(final_state),
+        }
+
+    def load_priors(self) -> dict[str, Any]:
+        return load_priors(self.runs_dir)
+
+    def save_priors(self, catalog: dict[str, Any]) -> dict[str, Any]:
+        saved = save_priors(self.runs_dir, catalog)
+        self.event_bus.publish("priors_updated", {"as_of": saved.get("as_of", "")})
+        return saved
+
+    def get_recommendations(
+        self,
+        domain: str = "general",
+        max_cost_usd: float = 0.0,
+        hourly_rate: float = 25.0,
+        include_kinds: tuple[str, ...] = ("real", "benchmark"),
+        prefer_automated: bool = False,
+        top_k: int = 8,
+    ) -> dict[str, Any]:
+        return recommend_models(
+            runs_dir=self.runs_dir,
+            domain=domain,
+            max_cost_usd=max_cost_usd,
+            hourly_rate=hourly_rate,
+            include_kinds=include_kinds,
+            prefer_automated=prefer_automated,
+            top_k=top_k,
+        )

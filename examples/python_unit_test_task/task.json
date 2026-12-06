@@ -1,0 +1,44 @@
+{
+  "task_id": "python_rate_limiter_v1",
+  "title": "Token-Bucket Rate Limiter (Unit-Tested)",
+  "domain": "coding",
+  "objective": "Implement a deterministic token-bucket RateLimiter class using the Python standard library.",
+  "output_format": "python_module",
+  "output_filename": "rate_limiter.py",
+  "acceptance_criteria": [
+    "Implements RateLimiter(capacity: float, refill_rate_per_sec: float)",
+    "Supports allow(tokens: float = 1.0, now: float | None = None) -> bool",
+    "Supports tokens_available(now: float | None = None) -> float",
+    "Refills deterministically using explicit `now` timestamp without exceeding capacity"
+  ],
+  "instructions": "Write a clean Python 3.11+ module implementing `RateLimiter(capacity, refill_rate_per_sec)` with `allow(tokens=1.0, now=None) -> bool` and `tokens_available(now=None) -> float`. Reject non-positive capacity or refill_rate_per_sec with ValueError. Never exceed `capacity` on refill.",
+  "constraints": [
+    "Python standard library only",
+    "No eval, exec, subprocess, or network calls"
+  ],
+  "verifiers": [
+    {
+      "kind": "regex_absent",
+      "name": "no_unsafe_calls",
+      "params": {
+        "pattern": "\\b(eval|exec|urllib|requests|subprocess)\\b"
+      }
+    },
+    {
+      "kind": "python_script",
+      "name": "rate_limiter_unit_suite",
+      "params": {
+        "script": "verify_rate_limiter.py",
+        "timeout_seconds": 10
+      }
+    }
+  ],
+  "budget": {
+    "max_retries": 2,
+    "max_cost_usd": 0.0,
+    "require_approval_above_usd": 0.05,
+    "max_human_minutes": 15.0
+  },
+  "default_worker": "manual_gui:deepseek-free",
+  "escalation_worker": "manual_gui:gemini-4-neon"
+}

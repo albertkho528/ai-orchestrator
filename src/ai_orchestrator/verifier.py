@@ -263,6 +263,8 @@ def _run_python_script_verifier(
                 "--rm",
                 "--network=none",
                 "--read-only",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
                 "--memory=256m",
                 "--cpus=1",
                 "--pids-limit=64",
