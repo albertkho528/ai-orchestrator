@@ -1,7 +1,9 @@
 ## Summary
-- What changed and why?
 
-## Checklist
-- [ ] Uses Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`).
-- [ ] `PYTHONPATH=src python -m unittest discover -s tests -v` passes locally.
-- [ ] No secrets, `.env` files, or `.orchestrator_runs/` artifacts committed.
+What changed and why?
+
+## Verification
+
+- [ ] Ran the relevant [contributor checks](../CONTRIBUTING.md#local-checks), or explained why not.
+- [ ] Added a regression test where behavior changed.
+- [ ] No secrets, personal prompts, or local run data included.

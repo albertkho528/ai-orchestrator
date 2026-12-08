@@ -2,11 +2,21 @@
 
 All notable changes to `ai-orchestrator` are documented here following [Keep a Changelog](https://keepachangelog.com/).
 
-<<<<<<< HEAD
 ## [Unreleased]
 
 - Track changes here until the next verified prototype milestone.
-=======
+## [0.4.2] - 2026-12-06
+
+### Fixed
+- Repaired the dashboard's Quick Task title parsing so its JavaScript loads again.
+- Added regression checks for frontend JavaScript syntax (when Node.js is available) and JavaScript references to HTML element IDs.
+
+## [0.4.1] - 2026-12-06
+
+### Added
+- Added the one-box Quick Task Creator and the Maximize Output routing option.
+- Simplified the dashboard task cards.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
@@ -50,7 +60,6 @@ All notable changes to `ai-orchestrator` are documented here following [Keep a C
 - Prevented duplicate human-time counting when identical responses are re-submitted.
 - Preserved accurate `approved_author_worker` provenance separately from `origin_worker`.
 - Excluded `demo` and `test` runs from real model benchmark statistics by default.
->>>>>>> 80f1232 (feat: release v0.2.0 with robust transport, 8-state engine, and local web dashboard)
 
 ## [0.1.0] - 2026-12-01
 ### Added

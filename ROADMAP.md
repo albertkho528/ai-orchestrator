@@ -1,5 +1,11 @@
 # Roadmap
 
-- **v0.1.0 (Completed)**: Verification-first CLI harness + Microeconomics example.
-- **v0.2.0 (Current Release)**: Robust artifact transport, 8-state immutable attempt engine, localhost web dashboard, Docker sandbox option, benchmark isolation, and Quantitative Finance example.
-- **v0.3.0 (Planned)**: Multi-file unified diff / ZIP bundle transport for full-stack software engineering workloads + 20-task empirical A/B benchmark dataset.
+## Current prototype
+
+The CLI and localhost dashboard support manual answer import, verified attempts, optional automated runs, and benchmark-informed model recommendations. See the [changelog](CHANGELOG.md) for the history.
+
+## Next validation milestone
+
+Compare the orchestration workflow with a single-model baseline on the same tasks and acceptance tests. Record acceptance rate, human time, and cost per accepted result. Do not claim a benefit until it shows up in those measurements.
+
+Multi-file transport and a broader benchmark dataset remain possible future work, not shipped features.
